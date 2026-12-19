@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
+import { setAudioModeAsync, useAudioPlayer } from 'expo-audio';
 import { Image } from 'expo-image';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -11,57 +13,105 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { DisplayFont } from '@/constants/theme';
+import { DisplayFont, getGameAccentColor, Radius } from '@/constants/theme';
+import { useI18n } from '@/providers/i18n-provider';
+import { useOnboarding } from '@/providers/onboarding-provider';
+import { gamingHubApi } from '@/services/api';
 
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
+const ARENA_INTRO_SOUND = require('@/assets/audio/arena-intro.wav');
 
 export function CinematicLaunchOverlay() {
   const reducedMotion = useReducedMotion();
+  const { locale } = useI18n();
+  const { state: onboardingState, isHydrated } = useOnboarding();
   const [visible, setVisible] = useState(true);
+  const audioTriggeredRef = useRef(false);
+
+  const player = useAudioPlayer(ARENA_INTRO_SOUND);
+
+  const matchesQuery = useQuery({
+    queryKey: ['esports-matches', 'splash-league'],
+    queryFn: () => gamingHubApi.getMatches({}),
+    staleTime: 60_000,
+  });
+
+  const activeLeague = useMemo(() => {
+    const matches = matchesQuery.data?.matches ?? [];
+    const featured = matches.find((m) => m.match_status === 'live') ?? matches[0];
+    if (!featured) {
+      return {
+        label: 'ARENA SEASON 2026',
+        isLive: true,
+        accent: '#FF5A36',
+      };
+    }
+    return {
+      label: (featured.tournament?.tournament_name ?? featured.game?.full_name ?? 'ARENA LIVE').toUpperCase(),
+      isLive: featured.match_status === 'live',
+      accent: getGameAccentColor(featured.game?.slug),
+    };
+  }, [matchesQuery.data?.matches]);
 
   const containerOpacity = useSharedValue(1);
   const backdropOpacity = useSharedValue(0);
-  const backdropScale = useSharedValue(1.07);
-  const titleTranslateY = useSharedValue(30);
+  const backdropScale = useSharedValue(1.08);
+  const titleTranslateY = useSharedValue(28);
   const titleOpacity = useSharedValue(0);
   const lineScaleX = useSharedValue(0);
   const subtitleOpacity = useSharedValue(0);
   const subtitleTranslateY = useSharedValue(8);
 
+  // Play subtle stadium crowd swell once (respects iOS/Android silent mode & never stops music)
+  useEffect(() => {
+    if (!isHydrated || audioTriggeredRef.current || !visible) return;
+    audioTriggeredRef.current = true;
+
+    if (!onboardingState.welcomeSoundEnabled || Platform.OS === 'web') return;
+
+    void (async () => {
+      try {
+        await setAudioModeAsync({
+          playsInSilentMode: false,
+          interruptionMode: 'mixWithOthers',
+        });
+        player.volume = 0.38;
+        player.play();
+      } catch {
+        // Ignore audio errors gracefully on devices/simulators without audio output
+      }
+    })();
+  }, [isHydrated, onboardingState.welcomeSoundEnabled, player, visible]);
+
   useEffect(() => {
     SplashScreen.hideAsync().catch(() => {});
 
     if (reducedMotion) {
-      backdropOpacity.value = withTiming(0.28, { duration: 250 });
+      backdropOpacity.value = withTiming(0.32, { duration: 250 });
       titleTranslateY.value = 0;
       titleOpacity.value = withTiming(1, { duration: 250 });
       lineScaleX.value = 1;
       subtitleTranslateY.value = 0;
-      subtitleOpacity.value = withTiming(0.55, { duration: 250 });
-      containerOpacity.value = withDelay(750, withTiming(0, { duration: 300 }));
-      const timer = setTimeout(() => setVisible(false), 1100);
+      subtitleOpacity.value = withTiming(0.75, { duration: 250 });
+      containerOpacity.value = withDelay(900, withTiming(0, { duration: 300 }));
+      const timer = setTimeout(() => setVisible(false), 1250);
       return () => clearTimeout(timer);
     }
 
-    // 1. Subtle atmospheric esports arena backdrop drift
-    backdropOpacity.value = withTiming(0.32, { duration: 900, easing: EASE_OUT });
-    backdropScale.value = withTiming(1, { duration: 1800, easing: EASE_OUT });
+    backdropOpacity.value = withTiming(0.42, { duration: 900, easing: EASE_OUT });
+    backdropScale.value = withTiming(1, { duration: 1900, easing: EASE_OUT });
 
-    // 2. Masked editorial wordmark rise
     titleOpacity.value = withDelay(140, withTiming(1, { duration: 600, easing: EASE_OUT }));
     titleTranslateY.value = withDelay(140, withTiming(0, { duration: 680, easing: EASE_OUT }));
 
-    // 3. Precision 1px hairline rule sweep
-    lineScaleX.value = withDelay(440, withTiming(1, { duration: 560, easing: EASE_OUT }));
+    lineScaleX.value = withDelay(440, withTiming(1, { duration: 540, easing: EASE_OUT }));
 
-    // 4. Minimal subtitle fade-in
-    subtitleOpacity.value = withDelay(600, withTiming(0.58, { duration: 480, easing: EASE_OUT }));
-    subtitleTranslateY.value = withDelay(600, withTiming(0, { duration: 480, easing: EASE_OUT }));
+    subtitleOpacity.value = withDelay(560, withTiming(0.82, { duration: 480, easing: EASE_OUT }));
+    subtitleTranslateY.value = withDelay(560, withTiming(0, { duration: 480, easing: EASE_OUT }));
 
-    // 5. Smooth dissolve into the live app
-    containerOpacity.value = withDelay(1750, withTiming(0, { duration: 420, easing: EASE_OUT }));
+    containerOpacity.value = withDelay(1950, withTiming(0, { duration: 420, easing: EASE_OUT }));
 
-    const unmountTimer = setTimeout(() => setVisible(false), 2220);
+    const unmountTimer = setTimeout(() => setVisible(false), 2400);
     return () => clearTimeout(unmountTimer);
   }, [
     backdropOpacity,
@@ -107,31 +157,53 @@ export function CinematicLaunchOverlay() {
       <Pressable
         style={styles.fill}
         onPress={() => {
-          containerOpacity.value = withTiming(0, { duration: 200, easing: EASE_OUT });
-          setTimeout(() => setVisible(false), 210);
+          try {
+            player.pause();
+          } catch {
+            // ignore
+          }
+          containerOpacity.value = withTiming(0, { duration: 180, easing: EASE_OUT });
+          setTimeout(() => setVisible(false), 190);
         }}>
-        {/* Very faint atmospheric esports tournament arena backdrop */}
+        {/* Atmospheric live-league esports arena backdrop */}
         <Animated.View style={[styles.backdropContainer, backdropStyle]} pointerEvents="none">
           <Image
             source={require('@/assets/images/launch-arena-bg.jpg')}
             style={styles.backdropImage}
             contentFit="cover"
           />
+          <View style={[styles.leagueTint, { backgroundColor: activeLeague.accent }]} />
         </Animated.View>
 
-        {/* Deep matte vignette scrim to keep the arena whisper-quiet */}
         <View style={styles.scrim} pointerEvents="none" />
 
-        {/* Editorial centered wordmark */}
+        {/* Centered GamingHub wordmark */}
         <View style={styles.centerContent} pointerEvents="none">
           <View style={styles.maskClip}>
             <Animated.Text style={[styles.wordmark, titleStyle]}>GAMINGHUB</Animated.Text>
           </View>
-          <Animated.View style={[styles.precisionLine, lineStyle]} />
+          <Animated.View
+            style={[styles.precisionLine, { backgroundColor: activeLeague.accent }, lineStyle]}
+          />
           <Animated.Text style={[styles.tagline, subtitleStyle]}>
-            COMPETITIVE ESPORTS
+            ARENA BROADCAST · ESPORTS
           </Animated.Text>
         </View>
+
+        {/* Active league / season indicator at bottom */}
+        <Animated.View style={[styles.leagueFooter, subtitleStyle]} pointerEvents="none">
+          <View
+            style={[
+              styles.leagueBadge,
+              { borderColor: `${activeLeague.accent}66` },
+            ]}>
+            <View style={[styles.leagueDot, { backgroundColor: activeLeague.accent }]} />
+            <Text style={styles.leagueText} numberOfLines={1}>
+              {activeLeague.label}
+              {activeLeague.isLive ? (locale === 'en' ? ' · LIVE' : ' · EN VIVO') : ''}
+            </Text>
+          </View>
+        </Animated.View>
       </Pressable>
     </Animated.View>
   );
@@ -144,7 +216,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: '#09090B',
+    backgroundColor: '#0C0E13',
     zIndex: 9999,
   },
   fill: {
@@ -163,13 +235,21 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
+  leagueTint: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    opacity: 0.16,
+  },
   scrim: {
     position: 'absolute',
     top: 0,
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: 'rgba(9, 9, 11, 0.56)',
+    backgroundColor: 'rgba(12, 14, 19, 0.62)',
   },
   centerContent: {
     alignItems: 'center',
@@ -181,22 +261,50 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   wordmark: {
-    color: '#FAFAFA',
+    color: '#EAEAF2',
     fontFamily: DisplayFont.bold,
-    fontSize: 31,
+    fontSize: 32,
     letterSpacing: 7.5,
     paddingLeft: 7.5,
   },
   precisionLine: {
-    width: 56,
-    height: 1,
-    backgroundColor: 'rgba(250, 250, 250, 0.72)',
+    width: 64,
+    height: 2,
+    borderRadius: 1,
   },
   tagline: {
-    color: '#D4D4D8',
+    color: '#AAABB1',
     fontFamily: DisplayFont.medium,
     fontSize: 10,
-    letterSpacing: 4.4,
-    paddingLeft: 4.4,
+    letterSpacing: 4.2,
+    paddingLeft: 4.2,
+  },
+  leagueFooter: {
+    position: 'absolute',
+    bottom: 58,
+    left: 24,
+    right: 24,
+    alignItems: 'center',
+  },
+  leagueBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(17, 19, 25, 0.85)',
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: Radius.pill,
+  },
+  leagueDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  leagueText: {
+    color: '#EAEAF2',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.8,
   },
 });

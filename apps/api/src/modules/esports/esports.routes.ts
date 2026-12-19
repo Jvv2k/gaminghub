@@ -12,6 +12,10 @@ import {
 } from '../../config/supabase.js';
 import { optionalAuth, requireAuth } from '../../middleware/auth.js';
 import { HttpError } from '../../middleware/error-handler.js';
+import {
+  GLOBAL_ESPORTS_ORGS,
+  GLOBAL_PRO_PLAYERS,
+} from './global-catalog.data.js';
 import { HybridMatchSyncService } from './match-sync.service.js';
 import {
   esportsMediaResolver,
@@ -271,9 +275,41 @@ esportsRouter.get('/organizations', async (req, res, next) => {
       throw new Error(error.message);
     }
 
-    let organizations = data ?? [];
+    const dbOrganizations = data ?? [];
+    const seenTags = new Set(dbOrganizations.map((org) => org.short_tag.toUpperCase()));
+    const searchLower = search.toLowerCase();
+
+    const extraOrgs = GLOBAL_ESPORTS_ORGS.filter((org) => {
+      if (seenTags.has(org.short_tag.toUpperCase())) return false;
+      if (!searchLower) return true;
+      return (
+        org.full_name.toLowerCase().includes(searchLower) ||
+        org.short_tag.toLowerCase().includes(searchLower) ||
+        org.region_name.toLowerCase().includes(searchLower)
+      );
+    }).map((org) => ({
+      id: org.id,
+      full_name: org.full_name,
+      short_tag: org.short_tag,
+      region_name: org.region_name,
+      country_code: org.country_code,
+      logo_image_address: null as string | null,
+      verification_status: 'verified' as const,
+      official_web_address: null as string | null,
+      rosters: org.game_slugs.map((slug) => ({
+        id: `${org.id}-${slug}`,
+        roster_name: `${org.full_name} ${slug}`,
+        world_ranking_position: null,
+        game: { id: `game-${slug}`, slug, full_name: slug },
+      })),
+    }));
+
+    let organizations = [...dbOrganizations, ...extraOrgs].sort((a, b) =>
+      a.full_name.localeCompare(b.full_name),
+    );
+
     if (env.NODE_ENV !== 'test' && organizations.length > 0) {
-      const logoMap = await esportsMediaResolver.warmOrganizations(organizations);
+      const logoMap = esportsMediaResolver.getCachedOrganizationsAndWarm(organizations);
       organizations = organizations.map((org) => ({
         ...org,
         logo_image_address:
@@ -399,21 +435,50 @@ esportsRouter.get('/players', async (_req, res, next) => {
       throw new Error(error.message);
     }
 
-    let players = data ?? [];
+    const dbPlayers = data ?? [];
+    const seenHandles = new Set(
+      (dbPlayers as Array<Record<string, any>>).map((p) =>
+        String(p.in_game_handle).trim().toLowerCase(),
+      ),
+    );
+
+    const extraPlayers = GLOBAL_PRO_PLAYERS.filter(
+      (p) => !seenHandles.has(p.in_game_handle.trim().toLowerCase()),
+    ).map((p) => ({
+      id: p.id,
+      in_game_handle: p.in_game_handle,
+      full_legal_name: p.full_legal_name,
+      nationality_country_code: p.nationality_country_code,
+      primary_role: p.primary_role,
+      photo_image_address: null as string | null,
+      current_roster: {
+        id: `${p.id}-roster`,
+        roster_name: `${p.org_name} ${p.game_name}`,
+        game: { id: `game-${p.game_slug}`, slug: p.game_slug, full_name: p.game_name },
+        organization: {
+          id: `org-${p.org_tag.toLowerCase()}`,
+          full_name: p.org_name,
+          short_tag: p.org_tag,
+          logo_image_address: null as string | null,
+        },
+      },
+    }));
+
+    let players = [...(dbPlayers as Array<Record<string, any>>), ...extraPlayers].sort((a, b) =>
+      String(a.in_game_handle).localeCompare(String(b.in_game_handle)),
+    );
+
     if (env.NODE_ENV !== 'test' && players.length > 0) {
-      const playerInputs = (players as Array<Record<string, any>>).map((p) => ({
+      const playerInputs = players.map((p) => ({
         in_game_handle: p.in_game_handle,
         photo_image_address: p.photo_image_address,
         game_slug: p.current_roster?.game?.slug ?? null,
       }));
-      const orgInputs = (players as Array<Record<string, any>>)
-        .map((p) => p.current_roster?.organization)
-        .filter(Boolean);
-      const [photoMap, logoMap] = await Promise.all([
-        esportsMediaResolver.warmPlayers(playerInputs),
-        esportsMediaResolver.warmOrganizations(orgInputs),
-      ]);
-      players = (players as Array<Record<string, any>>).map((p) => ({
+      const orgInputs = players.map((p) => p.current_roster?.organization).filter(Boolean);
+      const photoMap = esportsMediaResolver.getCachedPlayersAndWarm(playerInputs);
+      const logoMap = esportsMediaResolver.getCachedOrganizationsAndWarm(orgInputs);
+
+      players = players.map((p) => ({
         ...p,
         photo_image_address:
           toProxiedMediaPath(p.photo_image_address) ??
@@ -433,7 +498,7 @@ esportsRouter.get('/players', async (_req, res, next) => {
                 : null,
             }
           : null,
-      })) as typeof players;
+      }));
     }
 
     res.json({ players });

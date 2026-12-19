@@ -12,9 +12,11 @@ import { useState } from 'react';
 
 import AppTabs from '@/components/app-tabs';
 import { CinematicLaunchOverlay } from '@/components/cinematic-launch-overlay';
+import { OnboardingFlow } from '@/components/onboarding/onboarding-flow';
 import { Colors } from '@/constants/theme';
 import { AuthProvider } from '@/providers/auth-provider';
 import { I18nProvider } from '@/providers/i18n-provider';
+import { OnboardingProvider } from '@/providers/onboarding-provider';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -53,13 +55,16 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
-        <AuthProvider>
-          <ThemeProvider value={ArenaNavigationTheme}>
-            <StatusBar style="light" />
-            <AppTabs />
-            <CinematicLaunchOverlay />
-          </ThemeProvider>
-        </AuthProvider>
+        <OnboardingProvider>
+          <AuthProvider>
+            <ThemeProvider value={ArenaNavigationTheme}>
+              <StatusBar style="light" />
+              <AppTabs />
+              <OnboardingFlow />
+              <CinematicLaunchOverlay />
+            </ThemeProvider>
+          </AuthProvider>
+        </OnboardingProvider>
       </I18nProvider>
     </QueryClientProvider>
   );

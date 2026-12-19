@@ -42,6 +42,8 @@ export interface GameSummary {
   supports_camera_settings: boolean;
   available_roles: string[];
   available_maps: string[];
+  is_featured?: boolean;
+  popularity_rank?: number;
 }
 
 export interface UserProfileRecord {
@@ -507,5 +509,13 @@ export const gamingHubApi = {
   getCoachingTelemetry: (accessToken: string) =>
     apiRequest<{ logs: CoachingTelemetryLogRecord[] }>('/api/v1/coaching/telemetry', {
       accessToken,
+    }),
+
+  // Push Notifications (iOS APNs / Android FCM via Expo Push)
+  registerPushToken: (accessToken: string, expoPushToken: string) =>
+    apiRequest<{ registered: boolean }>('/api/v1/esports/push-token', {
+      method: 'POST',
+      accessToken,
+      body: { expo_push_notification_token: expoPushToken },
     }),
 };

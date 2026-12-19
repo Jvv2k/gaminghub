@@ -1,5 +1,9 @@
 import { Router } from 'express';
 import { createPublicSupabaseClient } from '../../config/supabase.js';
+import {
+  EXTRA_COMPETITIVE_GAMES,
+  FEATURED_RANK_BY_SLUG,
+} from '../esports/global-catalog.data.js';
 
 export const gamesRouter = Router();
 
@@ -18,7 +22,22 @@ gamesRouter.get('/', async (_req, res, next) => {
       throw new Error(error.message);
     }
 
-    res.json({ games: data ?? [] });
+    const dbGames = (data ?? []).map((game) => {
+      const rank = FEATURED_RANK_BY_SLUG[game.slug] ?? 50;
+      return {
+        ...game,
+        is_featured: Boolean(FEATURED_RANK_BY_SLUG[game.slug]),
+        popularity_rank: rank,
+      };
+    });
+
+    const existingSlugs = new Set(dbGames.map((g) => g.slug));
+    const mergedGames = [
+      ...dbGames,
+      ...EXTRA_COMPETITIVE_GAMES.filter((extra) => !existingSlugs.has(extra.slug)),
+    ].sort((a, b) => a.popularity_rank - b.popularity_rank || a.full_name.localeCompare(b.full_name));
+
+    res.json({ games: mergedGames });
   } catch (err) {
     next(err);
   }

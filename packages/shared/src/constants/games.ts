@@ -1,4 +1,4 @@
-export const SUPPORTED_GAME_SLUGS = [
+export const FEATURED_GAME_SLUGS = [
   'valorant',
   'counter-strike-2',
   'league-of-legends',
@@ -17,6 +17,33 @@ export const SUPPORTED_GAME_SLUGS = [
   'pubg',
 ] as const;
 
+export const EXPANDED_GAME_SLUGS = [
+  'super-smash-bros-ultimate',
+  'tekken-8',
+  'brawl-stars',
+  'clash-royale',
+  'free-fire',
+  'pubg-mobile',
+  'honor-of-kings',
+  'teamfight-tactics',
+  'starcraft-2',
+  'hearthstone',
+  'marvel-rivals',
+  'deadlock',
+  'pokemon-vgc',
+  'nba-2k',
+  'f1-esports',
+  'gran-turismo',
+  'splatoon-3',
+  'chess',
+] as const;
+
+export const SUPPORTED_GAME_SLUGS = [
+  ...FEATURED_GAME_SLUGS,
+  ...EXPANDED_GAME_SLUGS,
+] as const;
+
+export type FeaturedGameSlug = (typeof FEATURED_GAME_SLUGS)[number];
 export type SupportedGameSlug = (typeof SUPPORTED_GAME_SLUGS)[number];
 
 export const INPUT_DEVICE_TYPES = [

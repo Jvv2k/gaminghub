@@ -29,6 +29,7 @@ import { DisplayFont, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/providers/auth-provider';
 import { useI18n, type LanguagePreference } from '@/providers/i18n-provider';
+import { useOnboarding } from '@/providers/onboarding-provider';
 import { API_BASE_URL, gamingHubApi } from '@/services/api';
 import {
   pickProfileMediaFromLibrary,
@@ -38,13 +39,16 @@ import {
 
 function LanguageSettingsCard() {
   const theme = useTheme();
-  const { preference, detectedLocale, setPreference, t } = useI18n();
+  const { preference, detectedLocale, locale, setPreference, t } = useI18n();
+  const { state: onboardingState, setWelcomeSoundEnabled, openOnboarding } = useOnboarding();
 
   const options: Array<{ key: LanguagePreference; label: string }> = [
     { key: 'auto', label: t('profile.langAuto') },
     { key: 'es', label: t('profile.langEs') },
     { key: 'en', label: t('profile.langEn') },
   ];
+
+  const isEn = locale === 'en';
 
   return (
     <AthetiksCard style={styles.languageCard}>
@@ -103,6 +107,73 @@ function LanguageSettingsCard() {
           {t('profile.detected')}: {detectedLocale === 'es' ? 'Español' : 'English'}
         </Text>
       ) : null}
+
+      <HairlineDivider />
+
+      <Pressable
+        onPress={() => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+          void setWelcomeSoundEnabled(!onboardingState.welcomeSoundEnabled);
+        }}
+        style={styles.rowBetween}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[styles.sectionHeading, { color: theme.text }]}>
+            {isEn ? 'Arena launch sound' : 'Sonido de bienvenida'}
+          </Text>
+          <Text style={[styles.bodyMuted, { color: theme.textSecondary }]}>
+            {isEn
+              ? 'Subtle crowd roar on launch (respects silent mode).'
+              : 'Ambiente de estadio al abrir (respeta el modo silencio).'}
+          </Text>
+        </View>
+        <View
+          style={[
+            styles.soundPill,
+            {
+              backgroundColor: onboardingState.welcomeSoundEnabled
+                ? theme.accentSoft
+                : theme.backgroundElement,
+              borderColor: onboardingState.welcomeSoundEnabled ? theme.accentBorder : theme.border,
+            },
+          ]}>
+          <Text
+            style={[
+              styles.soundPillText,
+              {
+                color: onboardingState.welcomeSoundEnabled
+                  ? theme.accentBright
+                  : theme.textMuted,
+              },
+            ]}>
+            {onboardingState.welcomeSoundEnabled ? 'ON' : 'OFF'}
+          </Text>
+        </View>
+      </Pressable>
+
+      <HairlineDivider />
+
+      <Pressable
+        onPress={() => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+          openOnboarding();
+        }}
+        style={styles.rowBetween}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[styles.sectionHeading, { color: theme.text }]}>
+            {isEn ? 'Personalize games & teams' : 'Personalizar juegos y equipos'}
+          </Text>
+          <Text style={[styles.bodyMuted, { color: theme.textSecondary }]}>
+            {isEn
+              ? 'Re-open the 5-step onboarding wizard anytime.'
+              : 'Vuelve a abrir el asistente de 5 pasos cuando quieras.'}
+          </Text>
+        </View>
+        <AppIcon
+          name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+          size={14}
+          color={theme.accentBright}
+        />
+      </Pressable>
     </AthetiksCard>
   );
 }
@@ -833,6 +904,13 @@ const styles = StyleSheet.create({
   },
   langSegmentText: { fontSize: 12, fontWeight: '700' },
   detectedNote: { fontSize: 11, fontWeight: '600' },
+  soundPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+  },
+  soundPillText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.6 },
   heroWrapper: { marginBottom: Spacing.two },
   bannerContainer: {
     height: 164,

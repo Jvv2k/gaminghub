@@ -1,8 +1,9 @@
 import { env } from '../../config/env.js';
+import { GLOBAL_ESPORTS_ORGS, GLOBAL_PRO_PLAYERS } from './global-catalog.data.js';
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const NEGATIVE_CACHE_TTL_MS = 10 * 60 * 1000;
-const MAX_IMAGE_CACHE_ENTRIES = 160;
+const MAX_IMAGE_CACHE_ENTRIES = 256;
 const REQUEST_TIMEOUT_MS = 6000;
 const LIQUIPEDIA_MIN_GAP_MS = 2200;
 
@@ -28,11 +29,21 @@ const GAME_SLUG_TO_LIQUIPEDIA_WIKI: Record<string, string> = {
   'ea-sports-fc': 'easportsfc',
   'halo-infinite': 'halo',
   'street-fighter-6': 'fighters',
+  'tekken-8': 'fighters',
+  'super-smash-bros-ultimate': 'smash',
   'mobile-legends': 'mobilelegends',
   pubg: 'pubg',
+  'pubg-mobile': 'pubgmobile',
+  'free-fire': 'freefire',
+  'brawl-stars': 'brawlstars',
+  'clash-royale': 'clashroyale',
+  'honor-of-kings': 'honorofkings',
+  'starcraft-2': 'starcraft2',
+  'marvel-rivals': 'marvelrivals',
+  deadlock: 'deadlock',
 };
 
-const ORG_HINTS: Record<string, { wiki: string; title: string; wikipedia?: string }> = {
+const BASE_ORG_HINTS: Record<string, { wiki: string; title: string; wikipedia?: string }> = {
   FAZE: { wiki: 'counterstrike', title: 'FaZe Clan', wikipedia: 'FaZe_Clan' },
   FNC: { wiki: 'valorant', title: 'Fnatic', wikipedia: 'Fnatic' },
   G2: { wiki: 'counterstrike', title: 'G2 Esports', wikipedia: 'G2_Esports' },
@@ -47,13 +58,33 @@ const ORG_HINTS: Record<string, { wiki: string; title: string; wikipedia?: strin
   VIT: { wiki: 'counterstrike', title: 'Team Vitality', wikipedia: 'Team_Vitality' },
 };
 
-const PLAYER_HINTS: Record<string, { wiki: string; title: string; wikipedia?: string }> = {
+const ORG_HINTS: Record<string, { wiki: string; title: string; wikipedia?: string }> = {
+  ...BASE_ORG_HINTS,
+  ...Object.fromEntries(
+    GLOBAL_ESPORTS_ORGS.map((org) => [
+      org.short_tag.toUpperCase(),
+      { wiki: org.wiki, title: org.wiki_title, wikipedia: org.wikipedia },
+    ]),
+  ),
+};
+
+const BASE_PLAYER_HINTS: Record<string, { wiki: string; title: string; wikipedia?: string }> = {
   zekken: { wiki: 'valorant', title: 'Zekken', wikipedia: 'Zekken' },
   zen: { wiki: 'rocketleague', title: 'Zen' },
   zywoo: { wiki: 'counterstrike', title: 'ZywOo', wikipedia: 'ZywOo' },
   mental: { wiki: 'gearsofwar', title: 'MentaL' },
   cyber: { wiki: 'rainbowsix', title: 'Cyber' },
   peterbot: { wiki: 'fortnite', title: 'Peterbot' },
+};
+
+const PLAYER_HINTS: Record<string, { wiki: string; title: string; wikipedia?: string }> = {
+  ...BASE_PLAYER_HINTS,
+  ...Object.fromEntries(
+    GLOBAL_PRO_PLAYERS.map((player) => [
+      player.in_game_handle.trim().toLowerCase(),
+      { wiki: player.wiki, title: player.wiki_title, wikipedia: player.wikipedia },
+    ]),
+  ),
 };
 
 interface CachedUrlEntry {
@@ -143,6 +174,7 @@ function delay(ms: number): Promise<void> {
 export class EsportsMediaResolver {
   private readonly urlCache = new Map<string, CachedUrlEntry>();
   private readonly imageCache = new Map<string, CachedImageBuffer>();
+  private readonly warmingKeys = new Set<string>();
   private liquipediaQueue: Promise<void> = Promise.resolve();
   private lastLiquipediaCallAt = 0;
 
@@ -160,6 +192,92 @@ export class EsportsMediaResolver {
       () => undefined,
     );
     return run;
+  }
+
+  /**
+   * Instant non-blocking cache lookup + background warm-up trigger for large catalogs (40+ orgs).
+   */
+  public getCachedOrganizationsAndWarm(
+    orgs: Array<{ short_tag: string; full_name: string; logo_image_address?: string | null }>,
+  ): Map<string, string | null> {
+    const results = new Map<string, string | null>();
+    const toWarm: Array<{ short_tag: string; full_name: string; logo_image_address?: string | null }> = [];
+
+    for (const org of orgs) {
+      const tag = org.short_tag.toUpperCase();
+      if (org.logo_image_address) {
+        results.set(tag, toProxiedMediaPath(org.logo_image_address));
+        continue;
+      }
+      const cacheKey = `org:${tag}`;
+      const hit = this.getCachedUrl(cacheKey);
+      if (hit !== undefined) {
+        results.set(tag, toProxiedMediaPath(hit));
+      } else {
+        results.set(tag, null);
+        if (!this.warmingKeys.has(cacheKey)) {
+          this.warmingKeys.add(cacheKey);
+          toWarm.push(org);
+        }
+      }
+    }
+
+    if (toWarm.length > 0) {
+      void this.warmOrganizations(toWarm).finally(() => {
+        for (const item of toWarm) {
+          this.warmingKeys.delete(`org:${item.short_tag.toUpperCase()}`);
+        }
+      });
+    }
+
+    return results;
+  }
+
+  /**
+   * Instant non-blocking cache lookup + background warm-up trigger for large player rosters (45+ pros).
+   */
+  public getCachedPlayersAndWarm(
+    players: Array<{
+      in_game_handle: string;
+      photo_image_address?: string | null;
+      game_slug?: string | null;
+    }>,
+  ): Map<string, string | null> {
+    const results = new Map<string, string | null>();
+    const toWarm: Array<{
+      in_game_handle: string;
+      photo_image_address?: string | null;
+      game_slug?: string | null;
+    }> = [];
+
+    for (const player of players) {
+      const key = player.in_game_handle.trim().toLowerCase();
+      if (player.photo_image_address) {
+        results.set(key, toProxiedMediaPath(player.photo_image_address));
+        continue;
+      }
+      const cacheKey = `player:${key}`;
+      const hit = this.getCachedUrl(cacheKey);
+      if (hit !== undefined) {
+        results.set(key, toProxiedMediaPath(hit));
+      } else {
+        results.set(key, null);
+        if (!this.warmingKeys.has(cacheKey)) {
+          this.warmingKeys.add(cacheKey);
+          toWarm.push(player);
+        }
+      }
+    }
+
+    if (toWarm.length > 0) {
+      void this.warmPlayers(toWarm).finally(() => {
+        for (const item of toWarm) {
+          this.warmingKeys.delete(`player:${item.in_game_handle.trim().toLowerCase()}`);
+        }
+      });
+    }
+
+    return results;
   }
 
   public async warmOrganizations(
@@ -357,104 +475,106 @@ export class EsportsMediaResolver {
     const result = new Map<string, string>();
     if (pageTitles.length === 0) return result;
 
-    const revData = await this.scheduleLiquipedia(() => {
-      const revUrl = new URL(`https://liquipedia.net/${wiki}/api.php`);
-      revUrl.searchParams.set('action', 'query');
-      revUrl.searchParams.set('titles', pageTitles.join('|'));
-      revUrl.searchParams.set('redirects', '1');
-      revUrl.searchParams.set('prop', 'revisions');
-      revUrl.searchParams.set('rvprop', 'content');
-      revUrl.searchParams.set('rvsection', '0');
-      revUrl.searchParams.set('format', 'json');
+    // Chunk into groups of 18 to stay comfortably under MediaWiki title/URL limits
+    for (let i = 0; i < pageTitles.length; i += 18) {
+      const chunk = pageTitles.slice(i, i + 18);
+      const revData = await this.scheduleLiquipedia(() => {
+        const revUrl = new URL(`https://liquipedia.net/${wiki}/api.php`);
+        revUrl.searchParams.set('action', 'query');
+        revUrl.searchParams.set('titles', chunk.join('|'));
+        revUrl.searchParams.set('redirects', '1');
+        revUrl.searchParams.set('prop', 'revisions');
+        revUrl.searchParams.set('rvprop', 'content');
+        revUrl.searchParams.set('rvsection', '0');
+        revUrl.searchParams.set('format', 'json');
 
-      return fetchJsonWithTimeout<{
-        query?: {
-          normalized?: Array<{ from: string; to: string }>;
-          redirects?: Array<{ from: string; to: string }>;
-          pages?: Record<
-            string,
-            { title?: string; missing?: string; revisions?: Array<{ '*': string }> }
-          >;
-        };
-      }>(revUrl.toString());
-    });
+        return fetchJsonWithTimeout<{
+          query?: {
+            normalized?: Array<{ from: string; to: string }>;
+            redirects?: Array<{ from: string; to: string }>;
+            pages?: Record<
+              string,
+              { title?: string; missing?: string; revisions?: Array<{ '*': string }> }
+            >;
+          };
+        }>(revUrl.toString());
+      });
 
-    const pages = revData?.query?.pages;
-    if (!pages) return result;
+      const pages = revData?.query?.pages;
+      if (!pages) continue;
 
-    // Build reverse lookup from final page title -> all original requested titles
-    const aliasToFinal = new Map<string, string>();
-    for (const orig of pageTitles) aliasToFinal.set(orig.toLowerCase(), orig.toLowerCase());
-    for (const norm of revData?.query?.normalized ?? []) {
-      aliasToFinal.set(norm.from.toLowerCase(), norm.to.toLowerCase());
-    }
-    for (const redir of revData?.query?.redirects ?? []) {
-      for (const [k, v] of aliasToFinal.entries()) {
-        if (v === redir.from.toLowerCase()) {
-          aliasToFinal.set(k, redir.to.toLowerCase());
+      const aliasToFinal = new Map<string, string>();
+      for (const orig of chunk) aliasToFinal.set(orig.toLowerCase(), orig.toLowerCase());
+      for (const norm of revData?.query?.normalized ?? []) {
+        aliasToFinal.set(norm.from.toLowerCase(), norm.to.toLowerCase());
+      }
+      for (const redir of revData?.query?.redirects ?? []) {
+        for (const [k, v] of aliasToFinal.entries()) {
+          if (v === redir.from.toLowerCase()) {
+            aliasToFinal.set(k, redir.to.toLowerCase());
+          }
+        }
+        aliasToFinal.set(redir.from.toLowerCase(), redir.to.toLowerCase());
+      }
+
+      const fileByFinalTitle = new Map<string, string>();
+      const uniqueFiles = new Set<string>();
+
+      for (const page of Object.values(pages)) {
+        if (!page.title || page.missing !== undefined) continue;
+        const wikitext = page.revisions?.[0]?.['*'];
+        if (!wikitext) continue;
+        const fileName = extractInfoboxImageFile(wikitext, preferDark);
+        if (fileName) {
+          fileByFinalTitle.set(page.title.toLowerCase(), fileName);
+          uniqueFiles.add(fileName);
         }
       }
-      aliasToFinal.set(redir.from.toLowerCase(), redir.to.toLowerCase());
-    }
 
-    const fileByFinalTitle = new Map<string, string>();
-    const uniqueFiles = new Set<string>();
+      if (uniqueFiles.size === 0) continue;
 
-    for (const page of Object.values(pages)) {
-      if (!page.title || page.missing !== undefined) continue;
-      const wikitext = page.revisions?.[0]?.['*'];
-      if (!wikitext) continue;
-      const fileName = extractInfoboxImageFile(wikitext, preferDark);
-      if (fileName) {
-        fileByFinalTitle.set(page.title.toLowerCase(), fileName);
-        uniqueFiles.add(fileName);
+      const infoData = await this.scheduleLiquipedia(() => {
+        const infoUrl = new URL(`https://liquipedia.net/${wiki}/api.php`);
+        infoUrl.searchParams.set('action', 'query');
+        infoUrl.searchParams.set(
+          'titles',
+          Array.from(uniqueFiles)
+            .map((f) => `File:${f}`)
+            .join('|'),
+        );
+        infoUrl.searchParams.set('prop', 'imageinfo');
+        infoUrl.searchParams.set('iiprop', 'url');
+        infoUrl.searchParams.set('iiurlwidth', '256');
+        infoUrl.searchParams.set('format', 'json');
+
+        return fetchJsonWithTimeout<{
+          query?: {
+            pages?: Record<
+              string,
+              { title?: string; imageinfo?: Array<{ thumburl?: string; url?: string }> }
+            >;
+          };
+        }>(infoUrl.toString());
+      });
+
+      const urlByFileTitle = new Map<string, string>();
+      for (const page of Object.values(infoData?.query?.pages ?? {})) {
+        const candidate = page.imageinfo?.[0]?.thumburl ?? page.imageinfo?.[0]?.url;
+        if (page.title && candidate && isAllowedMediaUrl(candidate)) {
+          const cleanKey = page.title.replace(/^File:/i, '').replaceAll('_', ' ').toLowerCase();
+          urlByFileTitle.set(cleanKey, candidate);
+        }
       }
-    }
 
-    if (uniqueFiles.size === 0) return result;
-
-    const infoData = await this.scheduleLiquipedia(() => {
-      const infoUrl = new URL(`https://liquipedia.net/${wiki}/api.php`);
-      infoUrl.searchParams.set('action', 'query');
-      infoUrl.searchParams.set(
-        'titles',
-        Array.from(uniqueFiles)
-          .map((f) => `File:${f}`)
-          .join('|'),
-      );
-      infoUrl.searchParams.set('prop', 'imageinfo');
-      infoUrl.searchParams.set('iiprop', 'url');
-      infoUrl.searchParams.set('iiurlwidth', '256');
-      infoUrl.searchParams.set('format', 'json');
-
-      return fetchJsonWithTimeout<{
-        query?: {
-          normalized?: Array<{ from: string; to: string }>;
-          pages?: Record<
-            string,
-            { title?: string; imageinfo?: Array<{ thumburl?: string; url?: string }> }
-          >;
-        };
-      }>(infoUrl.toString());
-    });
-
-    const urlByFileTitle = new Map<string, string>();
-    for (const page of Object.values(infoData?.query?.pages ?? {})) {
-      const candidate = page.imageinfo?.[0]?.thumburl ?? page.imageinfo?.[0]?.url;
-      if (page.title && candidate && isAllowedMediaUrl(candidate)) {
-        const cleanKey = page.title.replace(/^File:/i, '').replaceAll('_', ' ').toLowerCase();
-        urlByFileTitle.set(cleanKey, candidate);
-      }
-    }
-
-    for (const orig of pageTitles) {
-      const finalTitle = aliasToFinal.get(orig.toLowerCase()) ?? orig.toLowerCase();
-      const fileName = fileByFinalTitle.get(finalTitle);
-      if (!fileName) continue;
-      const normalizedFile = fileName.replaceAll('_', ' ').toLowerCase();
-      const resolvedUrl = urlByFileTitle.get(normalizedFile);
-      if (resolvedUrl) {
-        result.set(orig.toLowerCase(), resolvedUrl);
+      for (const orig of chunk) {
+        const finalTitle = aliasToFinal.get(orig.toLowerCase()) ?? orig.toLowerCase();
+        const fileName = fileByFinalTitle.get(finalTitle);
+        if (!fileName) continue;
+        const normalizedFile = fileName.replaceAll('_', ' ').toLowerCase();
+        const resolvedUrl = urlByFileTitle.get(normalizedFile);
+        if (resolvedUrl) {
+          result.set(orig.toLowerCase(), resolvedUrl);
+        }
       }
     }
 

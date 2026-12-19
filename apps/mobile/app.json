@@ -10,15 +10,17 @@
     "ios": {
       "bundleIdentifier": "com.gaminghub.app",
       "supportsTablet": false,
+      "usesAppleSignIn": true,
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "UIBackgroundModes": ["remote-notification"]
       },
       "icon": "./assets/expo.icon"
     },
     "android": {
       "package": "com.gaminghub.app",
       "adaptiveIcon": {
-        "backgroundColor": "#09090B",
+        "backgroundColor": "#0C0E13",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -34,7 +36,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#09090B",
+          "backgroundColor": "#0C0E13",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
@@ -44,6 +46,14 @@
         "expo-image-picker",
         {
           "photosPermission": "GamingHub necesita acceso a tu galería para subir tu foto de perfil y portada competitiva."
+        }
+      ],
+      "expo-audio",
+      "expo-apple-authentication",
+      [
+        "expo-notifications",
+        {
+          "color": "#FF5A36"
         }
       ]
     ],

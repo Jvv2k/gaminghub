@@ -1,7 +1,13 @@
 import type { Session, User } from '@supabase/supabase-js';
+import * as AppleAuthentication from 'expo-apple-authentication';
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
 import { createContext, use, useEffect, useState, type ReactNode } from 'react';
+import { Platform } from 'react-native';
 
 import { supabase } from '@/services/supabase';
+
+WebBrowser.maybeCompleteAuthSession();
 
 interface AuthContextValue {
   session: Session | null;
@@ -10,6 +16,8 @@ interface AuthContextValue {
   isLoading: boolean;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (email: string, password: string) => Promise<{ needsConfirmation: boolean }>;
+  signInWithGoogle: () => Promise<void>;
+  signInWithApple: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -54,6 +62,63 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { needsConfirmation: !data.session };
   }
 
+  async function signInWithGoogle() {
+    const redirectTo = Linking.createURL('auth/callback');
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo,
+        skipBrowserRedirect: Platform.OS !== 'web',
+      },
+    });
+    if (error) throw new Error(error.message);
+    if (Platform.OS === 'web' || !data?.url) return;
+
+    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+    if (result.type === 'success' && result.url) {
+      const parsed = new URL(result.url);
+      const code = parsed.searchParams.get('code');
+      if (code) {
+        const { error: exchangeErr } = await supabase.auth.exchangeCodeForSession(code);
+        if (exchangeErr) throw new Error(exchangeErr.message);
+        return;
+      }
+      const fragment = result.url.split('#')[1];
+      if (fragment) {
+        const params = new URLSearchParams(fragment);
+        const access_token = params.get('access_token');
+        const refresh_token = params.get('refresh_token');
+        if (access_token && refresh_token) {
+          const { error: sessErr } = await supabase.auth.setSession({
+            access_token,
+            refresh_token,
+          });
+          if (sessErr) throw new Error(sessErr.message);
+        }
+      }
+    }
+  }
+
+  async function signInWithApple() {
+    if (Platform.OS !== 'ios') {
+      throw new Error('Sign in with Apple is available on iOS devices.');
+    }
+    const credential = await AppleAuthentication.signInAsync({
+      requestedScopes: [
+        AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+        AppleAuthentication.AppleAuthenticationScope.EMAIL,
+      ],
+    });
+    if (!credential.identityToken) {
+      throw new Error('No Apple identity token returned.');
+    }
+    const { error } = await supabase.auth.signInWithIdToken({
+      provider: 'apple',
+      token: credential.identityToken,
+    });
+    if (error) throw new Error(error.message);
+  }
+
   async function signOut() {
     const { error } = await supabase.auth.signOut();
     if (error) throw new Error(error.message);
@@ -68,6 +133,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isLoading,
         signInWithEmail,
         signUpWithEmail,
+        signInWithGoogle,
+        signInWithApple,
         signOut,
       }}>
       {children}
