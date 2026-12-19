@@ -1,0 +1,6 @@
+{
+  "name": "@gaminghub/database",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Versioned PostgreSQL migrations and seed scripts for GamingHub"
+}

@@ -1,0 +1,22 @@
+{
+  "name": "gaming-hub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "GamingHub — Competitive Esports Companion (Matches, Settings Hub, Scrimmages & AI Routine Coach)",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev:api": "pnpm --filter @gaminghub/api dev",
+    "dev:mobile": "pnpm --filter @gaminghub/mobile start",
+    "build": "pnpm -r --if-present run build",
+    "typecheck": "pnpm -r --if-present run typecheck",
+    "test": "pnpm -r --if-present run test",
+    "lint": "pnpm -r --if-present run lint"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.4",
+    "typescript": "^5.8.3"
+  }
+}

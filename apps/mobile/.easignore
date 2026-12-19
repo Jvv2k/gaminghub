@@ -1,0 +1,13 @@
+# Exclude local secrets, private signing keys, and build caches from EAS Build uploads
+.env
+.env.local
+.env.*.local
+*.p8
+*.p12
+*.jks
+*.keystore
+google-service-account.json
+.expo/
+node_modules/
+dist/
+web-build/

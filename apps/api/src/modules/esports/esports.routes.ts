@@ -1,0 +1,583 @@
+import { Router } from 'express';
+import {
+  FOLLOW_ENTITY_TYPES,
+  RegisterEsportsOrganizationSchema,
+  RegisterPushTokenSchema,
+  UpsertUserFollowSchema,
+} from '@gaminghub/shared';
+import { env } from '../../config/env.js';
+import {
+  createPublicSupabaseClient,
+  createUserScopedSupabaseClient,
+} from '../../config/supabase.js';
+import { optionalAuth, requireAuth } from '../../middleware/auth.js';
+import { HttpError } from '../../middleware/error-handler.js';
+import { HybridMatchSyncService } from './match-sync.service.js';
+import {
+  esportsMediaResolver,
+  isAllowedMediaUrl,
+  toProxiedMediaPath,
+} from './media-resolver.service.js';
+import {
+  buildWidgetMatchSnapshot,
+  type WidgetCandidateMatch,
+} from './push-alert.service.js';
+
+export const esportsRouter = Router();
+
+export const hybridMatchSyncService = HybridMatchSyncService.createFromEnv();
+
+const MATCH_SELECT = `
+  id,
+  game_id,
+  home_roster_id,
+  away_roster_id,
+  best_of_maps_count,
+  match_status,
+  home_roster_score,
+  away_roster_score,
+  scheduled_start_timestamp,
+  stream_web_address,
+  game:games (id, slug, full_name),
+  tournament:esports_tournaments (id, tournament_name, tier_level),
+  home_roster:esports_rosters!esports_matches_home_roster_id_fkey (
+    id,
+    organization_id,
+    roster_name,
+    organization:esports_organizations (id, full_name, short_tag, region_name, logo_image_address)
+  ),
+  away_roster:esports_rosters!esports_matches_away_roster_id_fkey (
+    id,
+    organization_id,
+    roster_name,
+    organization:esports_organizations (id, full_name, short_tag, region_name, logo_image_address)
+  )
+`;
+
+async function resolveFollowedRosterIds(
+  accessToken: string,
+  userId: string,
+  widgetOnly = false,
+): Promise<Set<string>> {
+  const supabase = createUserScopedSupabaseClient(accessToken);
+
+  let followQuery = supabase
+    .from('user_follows')
+    .select('target_entity_type, target_entity_id, show_in_home_widget')
+    .eq('user_id', userId);
+
+  if (widgetOnly) {
+    followQuery = followQuery.eq('show_in_home_widget', true);
+  }
+
+  const { data: follows, error } = await followQuery;
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  const rosterIds = new Set<string>();
+  const orgIds: string[] = [];
+  const playerIds: string[] = [];
+
+  for (const row of follows ?? []) {
+    if (row.target_entity_type === 'roster') rosterIds.add(row.target_entity_id);
+    if (row.target_entity_type === 'organization') orgIds.push(row.target_entity_id);
+    if (row.target_entity_type === 'player') playerIds.push(row.target_entity_id);
+  }
+
+  if (orgIds.length > 0) {
+    const { data: orgRosters } = await supabase
+      .from('esports_rosters')
+      .select('id')
+      .in('organization_id', orgIds);
+    for (const r of orgRosters ?? []) rosterIds.add(r.id);
+  }
+
+  if (playerIds.length > 0) {
+    const { data: players } = await supabase
+      .from('esports_players')
+      .select('current_roster_id')
+      .in('id', playerIds);
+    for (const p of players ?? []) {
+      if (p.current_roster_id) rosterIds.add(p.current_roster_id);
+    }
+  }
+
+  return rosterIds;
+}
+
+esportsRouter.get('/media', async (req, res, next) => {
+  try {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
+    if (!rawUrl || !isAllowedMediaUrl(rawUrl)) {
+      throw new HttpError(400, 'Invalid or disallowed media URL.');
+    }
+
+    const asset = await esportsMediaResolver.fetchProxiedImage(rawUrl);
+    if (!asset) {
+      throw new HttpError(404, 'Esports media asset unavailable.');
+    }
+
+    res.setHeader('Content-Type', asset.contentType);
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.send(asset.buffer);
+  } catch (err) {
+    next(err);
+  }
+});
+
+esportsRouter.get('/provider/status', (_req, res) => {
+  res.json(hybridMatchSyncService.getStatus());
+});
+
+esportsRouter.post('/sync', async (req, res, next) => {
+  try {
+    if (env.NODE_ENV === 'production') {
+      const providedSecret = req.headers['x-sync-secret'];
+      if (!env.SYNC_ADMIN_SECRET || providedSecret !== env.SYNC_ADMIN_SECRET) {
+        throw new HttpError(403, 'Missing or invalid x-sync-secret header.');
+      }
+    }
+
+    const report = await hybridMatchSyncService.syncAll();
+    res.json({ report });
+  } catch (err) {
+    next(err);
+  }
+});
+
+esportsRouter.get('/matches', optionalAuth, async (req, res, next) => {
+  try {
+    const supabase = createPublicSupabaseClient();
+    const statusFilter = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const gameIdFilter = typeof req.query.game_id === 'string' ? req.query.game_id : undefined;
+    const followingOnly = req.query.following_only === 'true';
+
+    let query = supabase
+      .from('esports_matches')
+      .select(MATCH_SELECT)
+      .order('scheduled_start_timestamp', { ascending: true })
+      .limit(50);
+
+    if (statusFilter) {
+      query = query.eq('match_status', statusFilter);
+    }
+    if (gameIdFilter) {
+      query = query.eq('game_id', gameIdFilter);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    let matches = data ?? [];
+
+    if (followingOnly) {
+      if (!req.authUser || !req.accessToken) {
+        res.json({ matches: [] });
+        return;
+      }
+
+      const followedRosters = await resolveFollowedRosterIds(req.accessToken, req.authUser.id);
+      matches = matches.filter(
+        (m) => followedRosters.has(m.home_roster_id) || followedRosters.has(m.away_roster_id),
+      );
+    }
+
+    if (env.NODE_ENV !== 'test' && matches.length > 0) {
+      const orgBatch: Array<{ short_tag: string; full_name: string; logo_image_address?: string | null }> = [];
+      for (const m of matches as Array<Record<string, any>>) {
+        const homeOrg = m.home_roster?.organization;
+        const awayOrg = m.away_roster?.organization;
+        if (homeOrg?.short_tag && homeOrg?.full_name) orgBatch.push(homeOrg);
+        if (awayOrg?.short_tag && awayOrg?.full_name) orgBatch.push(awayOrg);
+      }
+      const logoMap = await esportsMediaResolver.warmOrganizations(orgBatch);
+      matches = (matches as Array<Record<string, any>>).map((m) => ({
+        ...m,
+        home_roster: m.home_roster
+          ? {
+              ...m.home_roster,
+              organization: m.home_roster.organization
+                ? {
+                    ...m.home_roster.organization,
+                    logo_image_address:
+                      toProxiedMediaPath(m.home_roster.organization.logo_image_address) ??
+                      logoMap.get(String(m.home_roster.organization.short_tag).toUpperCase()) ??
+                      null,
+                  }
+                : null,
+            }
+          : null,
+        away_roster: m.away_roster
+          ? {
+              ...m.away_roster,
+              organization: m.away_roster.organization
+                ? {
+                    ...m.away_roster.organization,
+                    logo_image_address:
+                      toProxiedMediaPath(m.away_roster.organization.logo_image_address) ??
+                      logoMap.get(String(m.away_roster.organization.short_tag).toUpperCase()) ??
+                      null,
+                  }
+                : null,
+            }
+          : null,
+      })) as typeof matches;
+    }
+
+    res.json({ matches });
+  } catch (err) {
+    next(err);
+  }
+});
+
+esportsRouter.get('/organizations', async (req, res, next) => {
+  try {
+    const supabase = createPublicSupabaseClient();
+    const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+
+    let query = supabase
+      .from('esports_organizations')
+      .select(
+        `
+        id,
+        full_name,
+        short_tag,
+        region_name,
+        country_code,
+        logo_image_address,
+        verification_status,
+        official_web_address,
+        rosters:esports_rosters (
+          id,
+          roster_name,
+          world_ranking_position,
+          game:games (id, slug, full_name)
+        )
+      `,
+      )
+      .order('full_name', { ascending: true })
+      .limit(100);
+
+    if (search.length > 0) {
+      query = query.or(`full_name.ilike.%${search}%,short_tag.ilike.%${search}%`);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    let organizations = data ?? [];
+    if (env.NODE_ENV !== 'test' && organizations.length > 0) {
+      const logoMap = await esportsMediaResolver.warmOrganizations(organizations);
+      organizations = organizations.map((org) => ({
+        ...org,
+        logo_image_address:
+          toProxiedMediaPath(org.logo_image_address) ??
+          logoMap.get(org.short_tag.toUpperCase()) ??
+          null,
+      }));
+    }
+
+    res.json({ organizations });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Allows authenticated users to register a missing esports organization / squad
+ * (community_registered), creates its active roster for the chosen game, and optionally auto-follows it.
+ */
+esportsRouter.post('/organizations/register', requireAuth, async (req, res, next) => {
+  try {
+    const parsedInput = RegisterEsportsOrganizationSchema.parse(req.body);
+    const supabase = createUserScopedSupabaseClient(req.accessToken!);
+
+    const { data: gameRow, error: gameError } = await supabase
+      .from('games')
+      .select('id, slug, full_name')
+      .eq('id', parsedInput.game_id)
+      .single();
+
+    if (gameError || !gameRow) {
+      throw new HttpError(404, 'Selected game was not found.');
+    }
+
+    const { data: createdOrg, error: orgError } = await supabase
+      .from('esports_organizations')
+      .insert({
+        full_name: parsedInput.full_name,
+        short_tag: parsedInput.short_tag,
+        region_name: parsedInput.region_name,
+        country_code: parsedInput.country_code ?? null,
+        official_web_address: parsedInput.official_web_address ?? null,
+        verification_status: 'community_registered',
+        submitted_by_user_id: req.authUser!.id,
+      })
+      .select(
+        'id, full_name, short_tag, region_name, country_code, verification_status, official_web_address',
+      )
+      .single();
+
+    if (orgError || !createdOrg) {
+      throw new Error(orgError?.message ?? 'Failed to register esports organization.');
+    }
+
+    const { data: createdRoster, error: rosterError } = await supabase
+      .from('esports_rosters')
+      .insert({
+        organization_id: createdOrg.id,
+        game_id: gameRow.id,
+        roster_name: `${createdOrg.full_name} ${gameRow.full_name}`,
+        competitive_tier: 'Community',
+      })
+      .select('id, roster_name')
+      .single();
+
+    if (rosterError) {
+      throw new Error(rosterError.message);
+    }
+
+    let autoFollowed = false;
+    if (parsedInput.auto_follow) {
+      await supabase.from('user_follows').upsert(
+        {
+          user_id: req.authUser!.id,
+          target_entity_type: 'organization',
+          target_entity_id: createdOrg.id,
+          notify_before_match_minutes: 15,
+          notify_on_match_start: true,
+          notify_on_match_result: true,
+          show_in_home_widget: true,
+        },
+        { onConflict: 'user_id,target_entity_type,target_entity_id' },
+      );
+      autoFollowed = true;
+    }
+
+    res.status(201).json({
+      organization: {
+        ...createdOrg,
+        rosters: createdRoster ? [{ ...createdRoster, game: gameRow }] : [],
+      },
+      auto_followed: autoFollowed,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+esportsRouter.get('/players', async (_req, res, next) => {
+  try {
+    const supabase = createPublicSupabaseClient();
+    const { data, error } = await supabase
+      .from('esports_players')
+      .select(
+        `
+        id,
+        in_game_handle,
+        full_legal_name,
+        nationality_country_code,
+        primary_role,
+        photo_image_address,
+        current_roster:esports_rosters (
+          id,
+          roster_name,
+          game:games (id, slug, full_name),
+          organization:esports_organizations (id, full_name, short_tag, logo_image_address)
+        )
+      `,
+      )
+      .order('in_game_handle', { ascending: true });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    let players = data ?? [];
+    if (env.NODE_ENV !== 'test' && players.length > 0) {
+      const playerInputs = (players as Array<Record<string, any>>).map((p) => ({
+        in_game_handle: p.in_game_handle,
+        photo_image_address: p.photo_image_address,
+        game_slug: p.current_roster?.game?.slug ?? null,
+      }));
+      const orgInputs = (players as Array<Record<string, any>>)
+        .map((p) => p.current_roster?.organization)
+        .filter(Boolean);
+      const [photoMap, logoMap] = await Promise.all([
+        esportsMediaResolver.warmPlayers(playerInputs),
+        esportsMediaResolver.warmOrganizations(orgInputs),
+      ]);
+      players = (players as Array<Record<string, any>>).map((p) => ({
+        ...p,
+        photo_image_address:
+          toProxiedMediaPath(p.photo_image_address) ??
+          photoMap.get(String(p.in_game_handle).trim().toLowerCase()) ??
+          null,
+        current_roster: p.current_roster
+          ? {
+              ...p.current_roster,
+              organization: p.current_roster.organization
+                ? {
+                    ...p.current_roster.organization,
+                    logo_image_address:
+                      toProxiedMediaPath(p.current_roster.organization.logo_image_address) ??
+                      logoMap.get(String(p.current_roster.organization.short_tag).toUpperCase()) ??
+                      null,
+                  }
+                : null,
+            }
+          : null,
+      })) as typeof players;
+    }
+
+    res.json({ players });
+  } catch (err) {
+    next(err);
+  }
+});
+
+esportsRouter.get('/follows', requireAuth, async (req, res, next) => {
+  try {
+    const supabase = createUserScopedSupabaseClient(req.accessToken!);
+    const { data, error } = await supabase
+      .from('user_follows')
+      .select(
+        'id, target_entity_type, target_entity_id, notify_before_match_minutes, notify_on_match_start, notify_on_match_result, show_in_home_widget, created_at',
+      )
+      .eq('user_id', req.authUser!.id)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    res.json({ follows: data ?? [] });
+  } catch (err) {
+    next(err);
+  }
+});
+
+esportsRouter.post('/follows', requireAuth, async (req, res, next) => {
+  try {
+    const parsedInput = UpsertUserFollowSchema.parse(req.body);
+    const supabase = createUserScopedSupabaseClient(req.accessToken!);
+
+    const { data, error } = await supabase
+      .from('user_follows')
+      .upsert(
+        {
+          user_id: req.authUser!.id,
+          ...parsedInput,
+        },
+        { onConflict: 'user_id,target_entity_type,target_entity_id' },
+      )
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    res.status(201).json({ follow: data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+esportsRouter.delete(
+  '/follows/:targetEntityType/:targetEntityId',
+  requireAuth,
+  async (req, res, next) => {
+    try {
+      const targetEntityType = String(req.params.targetEntityType);
+      const targetEntityId = String(req.params.targetEntityId);
+
+      if (!FOLLOW_ENTITY_TYPES.includes(targetEntityType as (typeof FOLLOW_ENTITY_TYPES)[number])) {
+        throw new HttpError(400, 'Invalid target_entity_type.');
+      }
+
+      const supabase = createUserScopedSupabaseClient(req.accessToken!);
+      const { error } = await supabase
+        .from('user_follows')
+        .delete()
+        .eq('user_id', req.authUser!.id)
+        .eq('target_entity_type', targetEntityType)
+        .eq('target_entity_id', targetEntityId);
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      res.status(204).send();
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+esportsRouter.post('/push-token', requireAuth, async (req, res, next) => {
+  try {
+    const { expo_push_notification_token } = RegisterPushTokenSchema.parse(req.body);
+    const supabase = createUserScopedSupabaseClient(req.accessToken!);
+
+    const { error } = await supabase
+      .from('user_profiles')
+      .update({ expo_push_notification_token })
+      .eq('id', req.authUser!.id);
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    res.json({ registered: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Compact JSON payload consumed by the mobile app to populate
+ * iOS WidgetKit (App Groups) and Android Glance Home Screen Widgets.
+ */
+esportsRouter.get('/widget-snapshot', requireAuth, async (req, res, next) => {
+  try {
+    const followedRosters = await resolveFollowedRosterIds(
+      req.accessToken!,
+      req.authUser!.id,
+      true,
+    );
+
+    if (followedRosters.size === 0) {
+      res.json({ snapshot: buildWidgetMatchSnapshot([]) });
+      return;
+    }
+
+    const supabase = createPublicSupabaseClient();
+    const { data, error } = await supabase
+      .from('esports_matches')
+      .select(MATCH_SELECT)
+      .in('match_status', ['live', 'scheduled'])
+      .order('scheduled_start_timestamp', { ascending: true })
+      .limit(40);
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    const matchingRows = (data ?? []).filter(
+      (m) => followedRosters.has(m.home_roster_id) || followedRosters.has(m.away_roster_id),
+    ) as unknown as WidgetCandidateMatch[];
+
+    res.json({
+      snapshot: buildWidgetMatchSnapshot(matchingRows),
+    });
+  } catch (err) {
+    next(err);
+  }
+});

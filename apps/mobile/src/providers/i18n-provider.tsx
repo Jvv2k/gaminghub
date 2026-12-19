@@ -1,0 +1,458 @@
+import * as SecureStore from 'expo-secure-store';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { NativeModules, Platform } from 'react-native';
+
+export type SupportedLocale = 'es' | 'en';
+export type LanguagePreference = 'auto' | SupportedLocale;
+
+const STORAGE_KEY = 'gaminghub_language_preference';
+
+function detectDeviceLocale(): SupportedLocale {
+  try {
+    const intlLocale = Intl.DateTimeFormat().resolvedOptions().locale;
+    if (intlLocale) {
+      return intlLocale.toLowerCase().startsWith('es') ? 'es' : 'en';
+    }
+  } catch {
+    // Fallback below
+  }
+
+  try {
+    if (Platform.OS === 'ios') {
+      const settings = NativeModules.SettingsManager?.settings;
+      const raw = settings?.AppleLocale || settings?.AppleLanguages?.[0] || 'es';
+      return String(raw).toLowerCase().startsWith('es') ? 'es' : 'en';
+    }
+    if (Platform.OS === 'android') {
+      const raw = NativeModules.I18nManager?.localeIdentifier || 'es';
+      return String(raw).toLowerCase().startsWith('es') ? 'es' : 'en';
+    }
+  } catch {
+    // Fallback to Spanish
+  }
+
+  return 'es';
+}
+
+const TRANSLATIONS = {
+  es: {
+    // Tabs
+    'tab.matches': 'Partidos',
+    'tab.settings': 'Ajustes',
+    'tab.scrims': 'Scrims',
+    'tab.coach': 'Coach IA',
+    'tab.profile': 'Perfil',
+
+    // Common
+    'common.all': 'Todos',
+    'common.cancel': 'Cancelar',
+    'common.save': 'Guardar',
+    'common.saving': 'Guardando...',
+    'common.delete': 'Eliminar',
+    'common.signIn': 'Iniciar sesión',
+    'common.signInPrompt': 'Ir a Perfil',
+    'common.new': 'Nuevo',
+    'common.register': 'Registrar',
+    'common.copy': 'Copiar',
+    'common.copied': 'Copiado',
+    'common.report': 'Reportar',
+    'common.soon': 'Pronto',
+    'common.live': 'EN VIVO',
+    'common.upcoming': 'PRÓXIMO',
+    'common.finished': 'FINAL',
+
+    // Matches
+    'matches.title': 'Partidos',
+    'matches.subtitle': 'Marcadores, torneos y equipos en tiempo real',
+    'matches.tabAll': 'Todos',
+    'matches.tabFollowing': 'Siguiendo',
+    'matches.tabTeams': 'Equipos',
+    'matches.featuredLive': 'Destacado en vivo',
+    'matches.featuredNext': 'Próximo partido destacado',
+    'matches.upcomingSchedule': 'Calendario',
+    'matches.watchStream': 'Ver stream',
+    'matches.searchPlaceholder': 'Buscar equipo o tag (T1, KRÜ, SEN...)',
+    'matches.missingTeamTitle': '¿No aparece tu equipo?',
+    'matches.missingTeamSubtitle': 'Regístralo aquí para agregarlo al catálogo y seguirlo.',
+    'matches.organizations': 'Organizaciones',
+    'matches.proPlayers': 'Jugadores Pro',
+    'matches.follow': 'Seguir',
+    'matches.following': 'Siguiendo',
+    'matches.alerts': 'Alertas',
+    'matches.muted': 'Silenciado',
+    'matches.inWidget': 'En widget',
+    'matches.noWidget': 'Sin widget',
+    'matches.community': 'Comunidad',
+    'matches.rosterSingular': 'roster',
+    'matches.rosterPlural': 'rosters',
+    'matches.signInToFollowTitle': 'Sigue a tus equipos favoritos',
+    'matches.signInToFollowBody':
+      'Inicia sesión para recibir alertas antes de cada partido y fijar marcadores en tu widget.',
+    'matches.noMatchesFilter': 'No hay partidos para este filtro',
+    'matches.noMatchesFollowing': 'Sin partidos de tus favoritos',
+    'matches.tryOtherGame': 'Prueba seleccionando otro juego o explora equipos.',
+    'matches.exploreTeams': 'Explorar equipos',
+    'matches.noConnectionTitle': 'Sin conexión al servidor',
+    'matches.noConnectionBody': 'Verifica que el backend esté activo para cargar el calendario.',
+    'matches.notFoundOrg': 'No encontramos',
+    'matches.notFoundOrgBody': 'Puedes registrarlo tú mismo en segundos para que aparezca en el catálogo.',
+    'matches.registerNow': 'Registrar equipo ahora',
+    'matches.attribution': 'Datos y medios esports vía PandaScore y Liquipedia (CC-BY-SA 3.0)',
+
+    // Settings Hub
+    'settings.title': 'Ajustes Pro',
+    'settings.subtitle': 'Sensibilidad, eDPI, miras y setups competitivos',
+    'settings.tabPro': 'Pro',
+    'settings.tabMine': 'Mis Presets',
+    'settings.clone': 'Clonar preset',
+    'settings.cloning': 'Clonando...',
+    'settings.kbm': 'Teclado y ratón',
+    'settings.controller': 'Control',
+    'settings.emptyMineTitle': 'Guarda tus propios presets',
+    'settings.emptyMineBody':
+      'Inicia sesión en Perfil para centralizar tu DPI, sensibilidad, códigos de mira y cámara.',
+    'settings.noPresetsTitle': 'Sin presets para este juego',
+    'settings.noPresetsBody': 'Crea uno nuevo o clona la configuración de un jugador pro.',
+    'settings.newPresetTitle': 'Nuevo preset',
+    'settings.presetNamePlaceholder': 'Nombre del preset (ej. Torneo 2026)',
+    'settings.sensitivity': 'Sensibilidad',
+    'settings.crosshairPlaceholder': 'Código de mira (opcional)',
+    'settings.peripheralPlaceholder': 'Periférico principal (ratón o control)',
+    'settings.savePreset': 'Guardar preset',
+    'settings.cameraFov': 'FOV Cámara',
+
+    // Scrims
+    'scrims.title': 'Scrims',
+    'scrims.subtitle': 'Telemetría de rendimiento por mapa y rol',
+    'scrims.previewBadge': 'Vista previa de telemetría',
+    'scrims.guestTitle': 'Mide tu rendimiento real',
+    'scrims.guestBody':
+      'Inicia sesión para registrar tus scrims, ver tu Win Rate por mapa y alimentar al Coach IA.',
+    'scrims.recentForm': 'Racha reciente',
+    'scrims.byMap': 'Win Rate por mapa',
+    'scrims.byRole': 'Rendimiento por rol',
+    'scrims.history': 'Historial de scrims',
+    'scrims.emptyTitle': 'Aún no hay partidas registradas',
+    'scrims.emptyBody': 'Pulsa + Registrar para guardar tu primer scrimmage.',
+    'scrims.matchesCount': 'partidas',
+
+    // Coach IA
+    'coach.title': 'Coach IA',
+    'coach.subtitle': 'Rutinas adaptativas según tu rol y tiempo',
+    'coach.tabSession': 'Sesión',
+    'coach.tabHistory': 'Historial',
+    'coach.game': 'Juego',
+    'coach.role': 'Rol',
+    'coach.duration': 'Duración',
+    'coach.focus': 'Enfoque',
+    'coach.generate': 'Generar rutina',
+    'coach.preview': 'Previsualizar rutina',
+    'coach.generating': 'Generando bloque...',
+    'coach.sampleTitle': 'Ejemplo de bloque estructurado',
+    'coach.sampleSubtitle': 'Pulsa el botón superior para generar una rutina personalizada al instante.',
+    'coach.progress': 'Progreso',
+    'coach.nextChallenge': 'Siguiente reto',
+    'coach.start': 'Iniciar',
+    'coach.pause': 'Pausar',
+    'coach.reset': 'Reiniciar',
+    'coach.completed': 'Completada',
+    'coach.active': 'En curso',
+    'coach.archived': 'Archivada',
+    'coach.exercises': 'ejercicios',
+    'coach.noHistoryTitle': 'Sin rutinas guardadas',
+    'coach.noHistoryBody': 'Genera tu primera rutina en Sesión para llevar registro.',
+    'coach.focus.aim_mechanics': 'Mecánicas',
+    'coach.focus.positioning': 'Posicionamiento',
+    'coach.focus.utility': 'Utilidad',
+    'coach.focus.clutch': 'Clutch',
+    'coach.focus.rotations': 'Rotaciones',
+
+    // Profile & App Settings
+    'profile.title': 'Perfil',
+    'profile.guestSubtitle': 'Crea tu tarjeta competitiva y sincroniza tus datos',
+    'profile.loginTab': 'Iniciar sesión',
+    'profile.signupTab': 'Crear cuenta',
+    'profile.emailPlaceholder': 'Correo electrónico',
+    'profile.passwordPlaceholder': 'Contraseña',
+    'profile.continue': 'Continuar',
+    'profile.connecting': 'Conectando...',
+    'profile.appSettings': 'Configuración de la app',
+    'profile.languageTitle': 'Idioma',
+    'profile.languageSubtitle': 'Detecta tu región automáticamente o elige el idioma manualmente.',
+    'profile.langAuto': 'Automático',
+    'profile.langEs': 'Español',
+    'profile.langEn': 'English',
+    'profile.detected': 'Región detectada',
+    'profile.proBannerTitle': 'GamingHub Pro',
+    'profile.proBannerSubtitle': 'Desbloquea avatares y portadas animadas (GIF) para tu tarjeta competitiva.',
+    'profile.managePro': 'Gestionar GamingHub Pro',
+    'profile.identity': 'Identidad competitiva',
+    'profile.displayName': 'Nombre visible',
+    'profile.username': 'Usuario',
+    'profile.preferredRole': 'Rol principal (Duelist, IGL, Striker...)',
+    'profile.bio': 'Biografía breve',
+    'profile.saveChanges': 'Guardar cambios',
+    'profile.privacy': 'Política de Privacidad',
+    'profile.terms': 'Términos de Uso',
+    'profile.signOut': 'Cerrar sesión',
+    'profile.deleteAccount': 'Eliminar cuenta y datos',
+    'profile.deletingAccount': 'Eliminando cuenta...',
+    'profile.cover': 'Portada',
+    'profile.uploading': 'Subiendo...',
+    'profile.plan': 'Plan',
+    'profile.avatar': 'Avatar',
+    'profile.animated': 'Animado',
+    'profile.static': 'Estático',
+    'profile.legalFooter':
+      'GamingHub es una app independiente sin afiliación oficial con Riot Games, Valve, Ubisoft, Epic Games, Psyonix ni Microsoft / The Coalition.',
+  },
+  en: {
+    // Tabs
+    'tab.matches': 'Matches',
+    'tab.settings': 'Settings',
+    'tab.scrims': 'Scrims',
+    'tab.coach': 'AI Coach',
+    'tab.profile': 'Profile',
+
+    // Common
+    'common.all': 'All',
+    'common.cancel': 'Cancel',
+    'common.save': 'Save',
+    'common.saving': 'Saving...',
+    'common.delete': 'Delete',
+    'common.signIn': 'Sign in',
+    'common.signInPrompt': 'Go to Profile',
+    'common.new': 'New',
+    'common.register': 'Log match',
+    'common.copy': 'Copy',
+    'common.copied': 'Copied',
+    'common.report': 'Report',
+    'common.soon': 'Soon',
+    'common.live': 'LIVE',
+    'common.upcoming': 'UPCOMING',
+    'common.finished': 'FINAL',
+
+    // Matches
+    'matches.title': 'Matches',
+    'matches.subtitle': 'Live scores, tournaments, and pro rosters',
+    'matches.tabAll': 'All',
+    'matches.tabFollowing': 'Following',
+    'matches.tabTeams': 'Teams',
+    'matches.featuredLive': 'Featured Live',
+    'matches.featuredNext': 'Next Featured Match',
+    'matches.upcomingSchedule': 'Schedule',
+    'matches.watchStream': 'Watch stream',
+    'matches.searchPlaceholder': 'Search team or tag (T1, KRÜ, SEN...)',
+    'matches.missingTeamTitle': 'Missing your team?',
+    'matches.missingTeamSubtitle': 'Register it here to add it to the catalog and follow it.',
+    'matches.organizations': 'Organizations',
+    'matches.proPlayers': 'Pro Players',
+    'matches.follow': 'Follow',
+    'matches.following': 'Following',
+    'matches.alerts': 'Alerts',
+    'matches.muted': 'Muted',
+    'matches.inWidget': 'In widget',
+    'matches.noWidget': 'No widget',
+    'matches.community': 'Community',
+    'matches.rosterSingular': 'roster',
+    'matches.rosterPlural': 'rosters',
+    'matches.signInToFollowTitle': 'Follow your favorite teams',
+    'matches.signInToFollowBody':
+      'Sign in to get match-start alerts and pin live scores to your home widget.',
+    'matches.noMatchesFilter': 'No matches for this filter',
+    'matches.noMatchesFollowing': 'No matches from your favorites',
+    'matches.tryOtherGame': 'Try selecting another title or explore teams.',
+    'matches.exploreTeams': 'Explore teams',
+    'matches.noConnectionTitle': 'Server unreachable',
+    'matches.noConnectionBody': 'Make sure the API server is running to load schedules.',
+    'matches.notFoundOrg': 'No results for',
+    'matches.notFoundOrgBody': 'You can register this team yourself in seconds.',
+    'matches.registerNow': 'Register team now',
+    'matches.attribution': 'Esports schedules & media powered by PandaScore & Liquipedia (CC-BY-SA 3.0)',
+
+    // Settings Hub
+    'settings.title': 'Pro Settings',
+    'settings.subtitle': 'Sensitivity, eDPI, crosshairs, and competitive setups',
+    'settings.tabPro': 'Pro',
+    'settings.tabMine': 'My Presets',
+    'settings.clone': 'Clone preset',
+    'settings.cloning': 'Cloning...',
+    'settings.kbm': 'Keyboard & Mouse',
+    'settings.controller': 'Controller',
+    'settings.emptyMineTitle': 'Save your own presets',
+    'settings.emptyMineBody':
+      'Sign in on Profile to store your DPI, sensitivity, crosshair codes, and camera settings.',
+    'settings.noPresetsTitle': 'No presets for this title yet',
+    'settings.noPresetsBody': 'Create your own setup or clone a pro player preset.',
+    'settings.newPresetTitle': 'New preset',
+    'settings.presetNamePlaceholder': 'Preset title (e.g. Tournament 2026)',
+    'settings.sensitivity': 'Sensitivity',
+    'settings.crosshairPlaceholder': 'Crosshair code (optional)',
+    'settings.peripheralPlaceholder': 'Main peripheral (mouse or controller)',
+    'settings.savePreset': 'Save preset',
+    'settings.cameraFov': 'Camera FOV',
+
+    // Scrims
+    'scrims.title': 'Scrims',
+    'scrims.subtitle': 'Performance telemetry by map and role',
+    'scrims.previewBadge': 'Telemetry preview',
+    'scrims.guestTitle': 'Track your real match performance',
+    'scrims.guestBody':
+      'Sign in to log scrims, track Win Rate per map, and feed real stats to AI Coach.',
+    'scrims.recentForm': 'Recent form',
+    'scrims.byMap': 'Win Rate by map',
+    'scrims.byRole': 'Performance by role',
+    'scrims.history': 'Scrimmage history',
+    'scrims.emptyTitle': 'No scrims logged yet',
+    'scrims.emptyBody': 'Tap + Log match to record your first scrimmage.',
+    'scrims.matchesCount': 'matches',
+
+    // Coach IA
+    'coach.title': 'AI Coach',
+    'coach.subtitle': 'Adaptive drill routines tailored to your role',
+    'coach.tabSession': 'Session',
+    'coach.tabHistory': 'History',
+    'coach.game': 'Game',
+    'coach.role': 'Role',
+    'coach.duration': 'Duration',
+    'coach.focus': 'Focus',
+    'coach.generate': 'Generate routine',
+    'coach.preview': 'Preview routine',
+    'coach.generating': 'Generating block...',
+    'coach.sampleTitle': 'Sample structured training block',
+    'coach.sampleSubtitle': 'Tap the button above to build a tailored drill sequence right away.',
+    'coach.progress': 'Progress',
+    'coach.nextChallenge': 'Next challenge',
+    'coach.start': 'Start',
+    'coach.pause': 'Pause',
+    'coach.reset': 'Reset',
+    'coach.completed': 'Completed',
+    'coach.active': 'Active',
+    'coach.archived': 'Archived',
+    'coach.exercises': 'drills',
+    'coach.noHistoryTitle': 'No saved routines',
+    'coach.noHistoryBody': 'Generate your first routine in Session to track your drills.',
+    'coach.focus.aim_mechanics': 'Mechanics',
+    'coach.focus.positioning': 'Positioning',
+    'coach.focus.utility': 'Utility',
+    'coach.focus.clutch': 'Clutch',
+    'coach.focus.rotations': 'Rotations',
+
+    // Profile & App Settings
+    'profile.title': 'Profile',
+    'profile.guestSubtitle': 'Build your competitive player card and sync across devices',
+    'profile.loginTab': 'Sign in',
+    'profile.signupTab': 'Create account',
+    'profile.emailPlaceholder': 'Email address',
+    'profile.passwordPlaceholder': 'Password',
+    'profile.continue': 'Continue',
+    'profile.connecting': 'Connecting...',
+    'profile.appSettings': 'App settings',
+    'profile.languageTitle': 'Language',
+    'profile.languageSubtitle': 'Automatically matches your device region or pick manually.',
+    'profile.langAuto': 'Auto',
+    'profile.langEs': 'Español',
+    'profile.langEn': 'English',
+    'profile.detected': 'Detected region',
+    'profile.proBannerTitle': 'GamingHub Pro',
+    'profile.proBannerSubtitle': 'Unlock animated GIF avatars and cover banners for your player card.',
+    'profile.managePro': 'Manage GamingHub Pro',
+    'profile.identity': 'Competitive identity',
+    'profile.displayName': 'Display name',
+    'profile.username': 'Username',
+    'profile.preferredRole': 'Main role (Duelist, IGL, Striker...)',
+    'profile.bio': 'Short bio',
+    'profile.saveChanges': 'Save changes',
+    'profile.privacy': 'Privacy Policy',
+    'profile.terms': 'Terms of Use',
+    'profile.signOut': 'Sign out',
+    'profile.deleteAccount': 'Delete account & data',
+    'profile.deletingAccount': 'Deleting account...',
+    'profile.cover': 'Cover',
+    'profile.uploading': 'Uploading...',
+    'profile.plan': 'Plan',
+    'profile.avatar': 'Avatar',
+    'profile.animated': 'Animated',
+    'profile.static': 'Static',
+    'profile.legalFooter':
+      'GamingHub is an independent app not affiliated with Riot Games, Valve, Ubisoft, Epic Games, Psyonix, or Microsoft / The Coalition.',
+  },
+} as const;
+
+export type TranslationKey = keyof typeof TRANSLATIONS.es;
+
+interface I18nContextValue {
+  preference: LanguagePreference;
+  locale: SupportedLocale;
+  detectedLocale: SupportedLocale;
+  setPreference: (next: LanguagePreference) => Promise<void>;
+  t: (key: TranslationKey) => string;
+}
+
+const I18nContext = createContext<I18nContextValue | null>(null);
+
+export function I18nProvider({ children }: { children: ReactNode }) {
+  const detectedLocale = useMemo(() => detectDeviceLocale(), []);
+  const [preference, setPreferenceState] = useState<LanguagePreference>('auto');
+
+  useEffect(() => {
+    let active = true;
+    async function loadPreference() {
+      try {
+        if (Platform.OS === 'web') {
+          const saved = globalThis.localStorage?.getItem(STORAGE_KEY);
+          if (active && (saved === 'auto' || saved === 'es' || saved === 'en')) {
+            setPreferenceState(saved);
+          }
+          return;
+        }
+        const saved = await SecureStore.getItemAsync(STORAGE_KEY);
+        if (active && (saved === 'auto' || saved === 'es' || saved === 'en')) {
+          setPreferenceState(saved);
+        }
+      } catch {
+        // Keep default 'auto'
+      }
+    }
+    loadPreference();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const locale: SupportedLocale = preference === 'auto' ? detectedLocale : preference;
+
+  async function setPreference(next: LanguagePreference) {
+    setPreferenceState(next);
+    try {
+      if (Platform.OS === 'web') {
+        globalThis.localStorage?.setItem(STORAGE_KEY, next);
+      } else {
+        await SecureStore.setItemAsync(STORAGE_KEY, next);
+      }
+    } catch {
+      // Ignore storage persistence errors
+    }
+  }
+
+  const value = useMemo<I18nContextValue>(
+    () => ({
+      preference,
+      locale,
+      detectedLocale,
+      setPreference,
+      t: (key) => TRANSLATIONS[locale][key] ?? TRANSLATIONS.es[key] ?? key,
+    }),
+    [preference, locale, detectedLocale],
+  );
+
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+}
+
+export function useI18n() {
+  const ctx = useContext(I18nContext);
+  if (!ctx) {
+    throw new Error('useI18n must be used inside I18nProvider');
+  }
+  return ctx;
+}
