@@ -105,6 +105,138 @@ export interface EsportsMatchSummary {
   } | null;
 }
 
+export type MatchDayFilter = 'yesterday' | 'today' | 'tomorrow';
+
+export interface WatchLink {
+  platform: 'Twitch' | 'YouTube' | 'Official';
+  label: string;
+  url: string;
+}
+
+export interface RosterLineupPlayer {
+  handle: string;
+  real_name: string;
+  role: string;
+  country_code: string;
+  photo_image_address: string | null;
+  mains: string[];
+  season_rating: number;
+}
+
+export interface TeamRecentMatch {
+  opponent_tag: string;
+  score: string;
+  outcome: 'W' | 'L';
+  event: string;
+}
+
+export interface MapSeriesScore {
+  map_number: number;
+  map_name: string;
+  home_score: number;
+  away_score: number;
+  status: 'completed' | 'live' | 'upcoming';
+  picked_by: string;
+}
+
+export interface ScoreboardPlayerRow {
+  handle: string;
+  role: string;
+  played_pick: string;
+  photo_image_address: string | null;
+  col1: string;
+  col2: string;
+  col3: string;
+  rating: number;
+}
+
+export interface MatchDetailPayload {
+  id: string;
+  match_status: 'scheduled' | 'live' | 'completed' | 'postponed' | 'cancelled';
+  best_of_maps_count: number;
+  home_roster_score: number;
+  away_roster_score: number;
+  scheduled_start_timestamp: string;
+  game: { id: string; slug: string; full_name: string };
+  tournament: { id: string; tournament_name: string; tier_level: string | null };
+  home_team: { id: string; full_name: string; short_tag: string; logo_image_address: string | null };
+  away_team: { id: string; full_name: string; short_tag: string; logo_image_address: string | null };
+  where_to_watch: WatchLink[];
+  community_prediction: { home_pct: number; away_pct: number; total_votes: number };
+  head_to_head: {
+    home_wins: number;
+    away_wins: number;
+    last_meetings: Array<{ date: string; score: string; winner_tag: string; event: string }>;
+  };
+  recent_form: {
+    home: Array<'W' | 'L'>;
+    away: Array<'W' | 'L'>;
+    home_matches: TeamRecentMatch[];
+    away_matches: TeamRecentMatch[];
+  };
+  team_stats: {
+    home: { win_rate_pct: number; best_map: string; world_rank: number; avg_diff: string };
+    away: { win_rate_pct: number; best_map: string; world_rank: number; avg_diff: string };
+  };
+  lineups: {
+    home: RosterLineupPlayer[];
+    away: RosterLineupPlayer[];
+  };
+  live_or_final_stats: null | {
+    maps: MapSeriesScore[];
+    stat_columns: [string, string, string];
+    scoreboard: {
+      home: ScoreboardPlayerRow[];
+      away: ScoreboardPlayerRow[];
+    };
+    mvp: null | {
+      handle: string;
+      team_tag: string;
+      photo_image_address: string | null;
+      rating: number;
+      summary: string;
+    };
+  };
+}
+
+export interface TournamentStandingRow {
+  rank: number;
+  org_name: string;
+  short_tag: string;
+  logo_image_address: string | null;
+  played: number;
+  wins: number;
+  losses: number;
+  map_diff: string;
+  points: number;
+  zone: 'playoffs' | 'playin' | 'eliminated';
+  form: Array<'W' | 'L'>;
+}
+
+export interface TournamentLeaderRow {
+  rank: number;
+  handle: string;
+  team_tag: string;
+  role: string;
+  photo_image_address: string | null;
+  rating: number;
+  primary_stat_label: string;
+  primary_stat_value: string;
+  kda: string;
+}
+
+export interface TournamentDetailPayload {
+  id: string;
+  tournament_name: string;
+  tier_level: string;
+  prize_pool_usd: number;
+  region: string;
+  season_label: string;
+  game: { id: string; slug: string; full_name: string };
+  standings: TournamentStandingRow[];
+  top_players: TournamentLeaderRow[];
+}
+
 export interface EsportsOrganizationRecord {
   id: string;
   full_name: string;
@@ -322,16 +454,34 @@ export const gamingHubApi = {
   getGames: () => apiRequest<{ games: GameSummary[] }>('/api/v1/games'),
   getMatches: (options?: {
     gameId?: string;
+    gameSlug?: string;
+    day?: MatchDayFilter;
     followingOnly?: boolean;
     accessToken?: string | null;
   }) => {
     const params = new URLSearchParams();
     if (options?.gameId) params.set('game_id', options.gameId);
+    if (options?.gameSlug) params.set('game_slug', options.gameSlug);
+    if (options?.day) params.set('day', options.day);
     if (options?.followingOnly) params.set('following_only', 'true');
     const qs = params.toString();
     return apiRequest<{ matches: EsportsMatchSummary[] }>(
       qs ? `/api/v1/esports/matches?${qs}` : '/api/v1/esports/matches',
       { accessToken: options?.accessToken },
+    );
+  },
+  getMatchDetail: (matchId: string) =>
+    apiRequest<{ detail: MatchDetailPayload }>(`/api/v1/esports/matches/${encodeURIComponent(matchId)}/detail`),
+  getTournamentDetail: (
+    tournamentId: string,
+    params?: { gameSlug?: string; name?: string },
+  ) => {
+    const qs = new URLSearchParams();
+    if (params?.gameSlug) qs.set('game_slug', params.gameSlug);
+    if (params?.name) qs.set('name', params.name);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ tournament: TournamentDetailPayload; matches: EsportsMatchSummary[] }>(
+      `/api/v1/esports/tournaments/${encodeURIComponent(tournamentId)}/detail${suffix}`,
     );
   },
   getOrganizations: (search?: string) => {

@@ -16,6 +16,11 @@ import {
   GLOBAL_ESPORTS_ORGS,
   GLOBAL_PRO_PLAYERS,
 } from './global-catalog.data.js';
+import {
+  buildRichMatchDetail,
+  buildSupplementalMatchesByDay,
+  buildTournamentDetail,
+} from './match-detail.service.js';
 import { HybridMatchSyncService } from './match-sync.service.js';
 import {
   esportsMediaResolver,
@@ -151,12 +156,136 @@ esportsRouter.post('/sync', async (req, res, next) => {
   }
 });
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const CATALOG_TOURNAMENTS: Record<
+  string,
+  {
+    id: string;
+    tournament_name: string;
+    tier_level: string;
+    prize_pool_united_states_dollars: number;
+    game: { id: string; slug: string; full_name: string };
+  }
+> = {
+  'tourney-vct-americas': {
+    id: 'tourney-vct-americas',
+    tournament_name: 'VCT Americas Kickoff',
+    tier_level: 'S-Tier',
+    prize_pool_united_states_dollars: 250000,
+    game: { id: 'game-valorant', slug: 'valorant', full_name: 'Valorant' },
+  },
+  'tourney-esl-pro': {
+    id: 'tourney-esl-pro',
+    tournament_name: 'ESL Pro League Season Finals',
+    tier_level: 'S-Tier',
+    prize_pool_united_states_dollars: 750000,
+    game: { id: 'game-cs2', slug: 'counter-strike-2', full_name: 'Counter-Strike 2' },
+  },
+  'tourney-ili-lol': {
+    id: 'tourney-ili-lol',
+    tournament_name: 'International League Invitational',
+    tier_level: 'S-Tier',
+    prize_pool_united_states_dollars: 500000,
+    game: { id: 'game-lol', slug: 'league-of-legends', full_name: 'League of Legends' },
+  },
+  'tourney-rlcs-major': {
+    id: 'tourney-rlcs-major',
+    tournament_name: 'RLCS Major Championship',
+    tier_level: 'S-Tier',
+    prize_pool_united_states_dollars: 255000,
+    game: { id: 'game-rl', slug: 'rocket-league', full_name: 'Rocket League' },
+  },
+};
+
+function enrichMatchRowsWithLogos<T extends Record<string, any>>(
+  matches: T[],
+  logoMap: Map<string, string | null>,
+): T[] {
+  return matches.map((m) => ({
+    ...m,
+    home_roster: m.home_roster
+      ? {
+          ...m.home_roster,
+          organization: m.home_roster.organization
+            ? {
+                ...m.home_roster.organization,
+                logo_image_address:
+                  toProxiedMediaPath(m.home_roster.organization.logo_image_address) ??
+                  logoMap.get(String(m.home_roster.organization.short_tag).toUpperCase()) ??
+                  null,
+              }
+            : null,
+        }
+      : null,
+    away_roster: m.away_roster
+      ? {
+          ...m.away_roster,
+          organization: m.away_roster.organization
+            ? {
+                ...m.away_roster.organization,
+                logo_image_address:
+                  toProxiedMediaPath(m.away_roster.organization.logo_image_address) ??
+                  logoMap.get(String(m.away_roster.organization.short_tag).toUpperCase()) ??
+                  null,
+              }
+            : null,
+        }
+      : null,
+  }));
+}
+
 esportsRouter.get('/matches', optionalAuth, async (req, res, next) => {
   try {
     const supabase = createPublicSupabaseClient();
     const statusFilter = typeof req.query.status === 'string' ? req.query.status : undefined;
     const gameIdFilter = typeof req.query.game_id === 'string' ? req.query.game_id : undefined;
+    const gameSlugFilter =
+      typeof req.query.game_slug === 'string' ? req.query.game_slug : undefined;
+    const dayFilter = typeof req.query.day === 'string' ? req.query.day : undefined;
     const followingOnly = req.query.following_only === 'true';
+
+    if (dayFilter === 'yesterday' || dayFilter === 'tomorrow') {
+      let supplemental = buildSupplementalMatchesByDay(dayFilter) as Array<Record<string, any>>;
+
+      if (statusFilter) {
+        supplemental = supplemental.filter((m) => m.match_status === statusFilter);
+      }
+      if (gameSlugFilter) {
+        supplemental = supplemental.filter((m) => m.game?.slug === gameSlugFilter);
+      } else if (gameIdFilter) {
+        let resolvedSlug = gameIdFilter;
+        if (UUID_REGEX.test(gameIdFilter)) {
+          const { data: gRow } = await supabase
+            .from('games')
+            .select('slug')
+            .eq('id', gameIdFilter)
+            .maybeSingle();
+          if (gRow?.slug) resolvedSlug = gRow.slug;
+        }
+        supplemental = supplemental.filter(
+          (m) => m.game?.id === gameIdFilter || m.game?.slug === resolvedSlug,
+        );
+      }
+
+      if (env.NODE_ENV !== 'test' && supplemental.length > 0) {
+        const orgBatch: Array<{
+          short_tag: string;
+          full_name: string;
+          logo_image_address?: string | null;
+        }> = [];
+        for (const m of supplemental) {
+          if (m.home_roster?.organization) orgBatch.push(m.home_roster.organization);
+          if (m.away_roster?.organization) orgBatch.push(m.away_roster.organization);
+        }
+        const logoMap = esportsMediaResolver.getCachedOrganizationsAndWarm(orgBatch);
+        supplemental = enrichMatchRowsWithLogos(supplemental, logoMap);
+      }
+
+      res.json({ matches: supplemental });
+      return;
+    }
 
     let query = supabase
       .from('esports_matches')
@@ -176,7 +305,11 @@ esportsRouter.get('/matches', optionalAuth, async (req, res, next) => {
       throw new Error(error.message);
     }
 
-    let matches = data ?? [];
+    let matches: Array<Record<string, any>> = (data ?? []) as Array<Record<string, any>>;
+
+    if (gameSlugFilter) {
+      matches = matches.filter((m) => m.game?.slug === gameSlugFilter);
+    }
 
     if (followingOnly) {
       if (!req.authUser || !req.accessToken) {
@@ -191,48 +324,172 @@ esportsRouter.get('/matches', optionalAuth, async (req, res, next) => {
     }
 
     if (env.NODE_ENV !== 'test' && matches.length > 0) {
-      const orgBatch: Array<{ short_tag: string; full_name: string; logo_image_address?: string | null }> = [];
-      for (const m of matches as Array<Record<string, any>>) {
+      const orgBatch: Array<{
+        short_tag: string;
+        full_name: string;
+        logo_image_address?: string | null;
+      }> = [];
+      for (const m of matches) {
         const homeOrg = m.home_roster?.organization;
         const awayOrg = m.away_roster?.organization;
         if (homeOrg?.short_tag && homeOrg?.full_name) orgBatch.push(homeOrg);
         if (awayOrg?.short_tag && awayOrg?.full_name) orgBatch.push(awayOrg);
       }
-      const logoMap = await esportsMediaResolver.warmOrganizations(orgBatch);
-      matches = (matches as Array<Record<string, any>>).map((m) => ({
-        ...m,
-        home_roster: m.home_roster
-          ? {
-              ...m.home_roster,
-              organization: m.home_roster.organization
-                ? {
-                    ...m.home_roster.organization,
-                    logo_image_address:
-                      toProxiedMediaPath(m.home_roster.organization.logo_image_address) ??
-                      logoMap.get(String(m.home_roster.organization.short_tag).toUpperCase()) ??
-                      null,
-                  }
-                : null,
-            }
-          : null,
-        away_roster: m.away_roster
-          ? {
-              ...m.away_roster,
-              organization: m.away_roster.organization
-                ? {
-                    ...m.away_roster.organization,
-                    logo_image_address:
-                      toProxiedMediaPath(m.away_roster.organization.logo_image_address) ??
-                      logoMap.get(String(m.away_roster.organization.short_tag).toUpperCase()) ??
-                      null,
-                  }
-                : null,
-            }
-          : null,
-      })) as typeof matches;
+      const logoMap = esportsMediaResolver.getCachedOrganizationsAndWarm(orgBatch);
+      matches = enrichMatchRowsWithLogos(matches, logoMap);
     }
 
     res.json({ matches });
+  } catch (err) {
+    next(err);
+  }
+});
+
+esportsRouter.get('/matches/:matchId/detail', async (req, res, next) => {
+  try {
+    const matchId = String(req.params.matchId);
+    const allSupplemental = [
+      ...buildSupplementalMatchesByDay('yesterday'),
+      ...buildSupplementalMatchesByDay('tomorrow'),
+    ];
+    const supplementalFound = allSupplemental.find((m) => m.id === matchId);
+
+    if (supplementalFound) {
+      const detail = buildRichMatchDetail(supplementalFound, env.NODE_ENV === 'test');
+      res.json({ detail });
+      return;
+    }
+
+    if (!UUID_REGEX.test(matchId)) {
+      throw new HttpError(404, 'Match not found.');
+    }
+
+    const supabase = createPublicSupabaseClient();
+    const { data, error } = await supabase
+      .from('esports_matches')
+      .select(MATCH_SELECT)
+      .eq('id', matchId)
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(error.message);
+    }
+    if (!data) {
+      throw new HttpError(404, 'Match not found.');
+    }
+
+    const detail = buildRichMatchDetail(data as any, env.NODE_ENV === 'test');
+    res.json({ detail });
+  } catch (err) {
+    next(err);
+  }
+});
+
+esportsRouter.get('/tournaments/:tournamentId/detail', async (req, res, next) => {
+  try {
+    const tournamentId = String(req.params.tournamentId);
+    const fallbackGameSlug =
+      typeof req.query.game_slug === 'string' ? req.query.game_slug : undefined;
+    const fallbackName = typeof req.query.name === 'string' ? req.query.name : undefined;
+
+    const supabase = createPublicSupabaseClient();
+    let tournamentRecord: {
+      id: string;
+      tournament_name: string;
+      tier_level?: string | null;
+      prize_pool_united_states_dollars?: number | null;
+      game: { id: string; slug: string; full_name: string } | null;
+    } | null = CATALOG_TOURNAMENTS[tournamentId] ?? null;
+
+    if (!tournamentRecord && UUID_REGEX.test(tournamentId)) {
+      const { data, error } = await supabase
+        .from('esports_tournaments')
+        .select(
+          'id, tournament_name, tier_level, prize_pool_united_states_dollars, game:games (id, slug, full_name)',
+        )
+        .eq('id', tournamentId)
+        .maybeSingle();
+
+      if (error) {
+        throw new Error(error.message);
+      }
+      if (data) {
+        tournamentRecord = data as any;
+      }
+    }
+
+    if (!tournamentRecord && (fallbackGameSlug || fallbackName)) {
+      const slug = fallbackGameSlug || 'valorant';
+      const niceGameName = slug
+        .split('-')
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
+      tournamentRecord = {
+        id: tournamentId,
+        tournament_name: fallbackName || `${niceGameName} Championship`,
+        tier_level: 'S-Tier',
+        prize_pool_united_states_dollars: 250000,
+        game: { id: `game-${slug}`, slug, full_name: niceGameName },
+      };
+    }
+
+    if (!tournamentRecord) {
+      throw new HttpError(404, 'Tournament not found.');
+    }
+
+    const detail = buildTournamentDetail(tournamentRecord, env.NODE_ENV === 'test');
+
+    // Collect tournament matches (DB + supplemental for same game/tournament)
+    let dbMatches: Array<Record<string, any>> = [];
+    if (env.NODE_ENV !== 'test') {
+      try {
+        const { data } = await supabase
+          .from('esports_matches')
+          .select(MATCH_SELECT)
+          .order('scheduled_start_timestamp', { ascending: true })
+          .limit(40);
+        dbMatches = (data ?? []) as Array<Record<string, any>>;
+      } catch {
+        dbMatches = [];
+      }
+    }
+
+    const gameSlug = detail.game.slug;
+    const combinedMatches: Array<Record<string, any>> = [
+      ...dbMatches,
+      ...buildSupplementalMatchesByDay('yesterday'),
+      ...buildSupplementalMatchesByDay('tomorrow'),
+    ].filter(
+      (m) =>
+        m.tournament?.id === tournamentId ||
+        (m.tournament?.tournament_name &&
+          m.tournament.tournament_name.toLowerCase() ===
+            detail.tournament_name.toLowerCase()) ||
+        m.game?.slug === gameSlug,
+    );
+
+    // Deduplicate by id
+    const uniqueMatchesMap = new Map<string, Record<string, any>>();
+    for (const m of combinedMatches) {
+      if (!uniqueMatchesMap.has(m.id)) uniqueMatchesMap.set(m.id, m);
+    }
+    let matches = Array.from(uniqueMatchesMap.values());
+
+    if (env.NODE_ENV !== 'test' && matches.length > 0) {
+      const orgBatch: Array<{
+        short_tag: string;
+        full_name: string;
+        logo_image_address?: string | null;
+      }> = [];
+      for (const m of matches) {
+        if (m.home_roster?.organization) orgBatch.push(m.home_roster.organization);
+        if (m.away_roster?.organization) orgBatch.push(m.away_roster.organization);
+      }
+      const logoMap = esportsMediaResolver.getCachedOrganizationsAndWarm(orgBatch);
+      matches = enrichMatchRowsWithLogos(matches, logoMap);
+    }
+
+    res.json({ tournament: detail, matches });
   } catch (err) {
     next(err);
   }

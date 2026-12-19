@@ -19,6 +19,7 @@ export interface OnboardingState {
   favoriteGameSlugs: string[];
   followedOrgIds: string[];
   followedPlayerIds: string[];
+  favoriteMatchIds: string[];
   profileDraft: LocalProfileDraft;
 }
 
@@ -28,6 +29,7 @@ const DEFAULT_STATE: OnboardingState = {
   favoriteGameSlugs: ['valorant', 'counter-strike-2'],
   followedOrgIds: [],
   followedPlayerIds: [],
+  favoriteMatchIds: [],
   profileDraft: {
     nickname: '',
     realName: '',
@@ -46,6 +48,8 @@ interface OnboardingContextValue {
   completeOnboarding: (updates?: Partial<OnboardingState>) => Promise<void>;
   setWelcomeSoundEnabled: (enabled: boolean) => Promise<void>;
   updateFavoriteGames: (slugs: string[]) => Promise<void>;
+  toggleFollowedOrg: (orgId: string) => Promise<void>;
+  toggleFavoriteMatch: (matchId: string) => Promise<void>;
 }
 
 const OnboardingContext = createContext<OnboardingContextValue | null>(null);
@@ -133,6 +137,22 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     await persist({ ...state, favoriteGameSlugs: slugs });
   }
 
+  async function toggleFollowedOrg(orgId: string) {
+    const exists = state.followedOrgIds.includes(orgId);
+    const nextIds = exists
+      ? state.followedOrgIds.filter((id) => id !== orgId)
+      : [...state.followedOrgIds, orgId];
+    await persist({ ...state, followedOrgIds: nextIds });
+  }
+
+  async function toggleFavoriteMatch(matchId: string) {
+    const exists = state.favoriteMatchIds.includes(matchId);
+    const nextIds = exists
+      ? state.favoriteMatchIds.filter((id) => id !== matchId)
+      : [...state.favoriteMatchIds, matchId];
+    await persist({ ...state, favoriteMatchIds: nextIds });
+  }
+
   function openOnboarding() {
     setModalVisible(true);
   }
@@ -146,6 +166,8 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       completeOnboarding,
       setWelcomeSoundEnabled,
       updateFavoriteGames,
+      toggleFollowedOrg,
+      toggleFavoriteMatch,
     }),
     [state, isHydrated, modalVisible],
   );
