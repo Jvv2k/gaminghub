@@ -238,7 +238,6 @@ function enrichMatchRowsWithLogos<T extends Record<string, any>>(
 
 esportsRouter.get('/matches', optionalAuth, async (req, res, next) => {
   try {
-    const supabase = createPublicSupabaseClient();
     const statusFilter = typeof req.query.status === 'string' ? req.query.status : undefined;
     const gameIdFilter = typeof req.query.game_id === 'string' ? req.query.game_id : undefined;
     const gameSlugFilter =
@@ -256,13 +255,18 @@ esportsRouter.get('/matches', optionalAuth, async (req, res, next) => {
         supplemental = supplemental.filter((m) => m.game?.slug === gameSlugFilter);
       } else if (gameIdFilter) {
         let resolvedSlug = gameIdFilter;
-        if (UUID_REGEX.test(gameIdFilter)) {
-          const { data: gRow } = await supabase
-            .from('games')
-            .select('slug')
-            .eq('id', gameIdFilter)
-            .maybeSingle();
-          if (gRow?.slug) resolvedSlug = gRow.slug;
+        if (UUID_REGEX.test(gameIdFilter) && env.NODE_ENV !== 'test') {
+          try {
+            const supabase = createPublicSupabaseClient();
+            const { data: gRow } = await supabase
+              .from('games')
+              .select('slug')
+              .eq('id', gameIdFilter)
+              .maybeSingle();
+            if (gRow?.slug) resolvedSlug = gRow.slug;
+          } catch {
+            // Keep gameIdFilter fallback
+          }
         }
         supplemental = supplemental.filter(
           (m) => m.game?.id === gameIdFilter || m.game?.slug === resolvedSlug,
@@ -286,6 +290,8 @@ esportsRouter.get('/matches', optionalAuth, async (req, res, next) => {
       res.json({ matches: supplemental });
       return;
     }
+
+    const supabase = createPublicSupabaseClient();
 
     let query = supabase
       .from('esports_matches')
@@ -392,7 +398,6 @@ esportsRouter.get('/tournaments/:tournamentId/detail', async (req, res, next) =>
       typeof req.query.game_slug === 'string' ? req.query.game_slug : undefined;
     const fallbackName = typeof req.query.name === 'string' ? req.query.name : undefined;
 
-    const supabase = createPublicSupabaseClient();
     let tournamentRecord: {
       id: string;
       tournament_name: string;
@@ -402,6 +407,7 @@ esportsRouter.get('/tournaments/:tournamentId/detail', async (req, res, next) =>
     } | null = CATALOG_TOURNAMENTS[tournamentId] ?? null;
 
     if (!tournamentRecord && UUID_REGEX.test(tournamentId)) {
+      const supabase = createPublicSupabaseClient();
       const { data, error } = await supabase
         .from('esports_tournaments')
         .select(
@@ -443,6 +449,7 @@ esportsRouter.get('/tournaments/:tournamentId/detail', async (req, res, next) =>
     let dbMatches: Array<Record<string, any>> = [];
     if (env.NODE_ENV !== 'test') {
       try {
+        const supabase = createPublicSupabaseClient();
         const { data } = await supabase
           .from('esports_matches')
           .select(MATCH_SELECT)
