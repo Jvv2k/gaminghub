@@ -22,7 +22,6 @@ import {
   AthetiksCard,
   HairlineDivider,
   LiveDot,
-  SectionHeader,
 } from '@/components/athetiks/ui-primitives';
 import {
   MatchDetailModal,
@@ -57,7 +56,7 @@ interface GameMatchGroup {
 function formatShortTime(iso: string, fallback: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return fallback;
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
 export function MatchesScreen() {
@@ -270,7 +269,6 @@ export function MatchesScreen() {
       }
     }
 
-    // Sort matches inside each game: Live first, then Scheduled, then Completed
     const statusWeight: Record<string, number> = {
       live: 0,
       scheduled: 1,
@@ -321,59 +319,40 @@ export function MatchesScreen() {
   }
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
-      <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={isRefreshing}
-            onRefresh={handleRefresh}
-            tintColor={theme.accent}
-          />
-        }>
-        <SectionHeader title={t('matches.title')} subtitle={t('matches.subtitle')} />
-
-        {/* 2-Tab Broadcast Segmented Control: Partidos | Equipos */}
-        <View
-          style={[
-            styles.segmentBar,
-            { backgroundColor: theme.backgroundElement, borderColor: theme.border },
-          ]}>
-          {(
-            [
-              { key: 'matches', label: t('matches.tabMatches') },
-              { key: 'explore', label: t('matches.tabTeams') },
-            ] as const
-          ).map((item) => {
-            const active = subTab === item.key;
-            return (
-              <Pressable
-                key={item.key}
-                onPress={() => setSubTab(item.key)}
-                style={[
-                  styles.segmentItem,
-                  active && {
-                    backgroundColor: theme.backgroundSelected,
-                    borderColor: theme.accentBorder,
-                    borderWidth: 1,
-                  },
-                ]}>
-                <Text
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
+      {/* Sticky OLED Broadcast Top Header (Apple Sports / FotMob + Barlow Condensed) */}
+      <View style={[styles.stickyHeader, { backgroundColor: theme.background }]}>
+        <View style={[styles.topNavRow, { borderBottomColor: theme.separator }]}>
+          <View style={styles.topViewSwitch}>
+            {(
+              [
+                { key: 'matches', label: t('matches.tabMatches') },
+                { key: 'explore', label: t('matches.tabTeams') },
+              ] as const
+            ).map((item) => {
+              const active = subTab === item.key;
+              return (
+                <Pressable
+                  key={item.key}
+                  onPress={() => setSubTab(item.key)}
                   style={[
-                    styles.segmentLabel,
-                    { color: active ? theme.text : theme.textMuted },
+                    styles.primaryUnderlineTab,
+                    { borderBottomColor: active ? theme.text : 'transparent' },
                   ]}>
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+                  <Text
+                    style={[
+                      styles.primaryTabText,
+                      { color: active ? theme.text : theme.textMuted },
+                    ]}>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
 
-        {subTab === 'matches' ? (
-          <>
-            {/* Date Strip: Ayer · Hoy · Mañana */}
-            <View style={styles.dayStrip}>
+          {subTab === 'matches' ? (
+            <View style={styles.inlineDayStrip}>
               {(
                 [
                   { key: 'yesterday', label: t('matches.dayYesterday') },
@@ -389,17 +368,12 @@ export function MatchesScreen() {
                       setSelectedDay(day.key);
                       Haptics.selectionAsync().catch(() => {});
                     }}
-                    style={[
-                      styles.dayPill,
-                      {
-                        backgroundColor: active ? theme.accentSoft : theme.backgroundCard,
-                        borderColor: active ? theme.accent : theme.border,
-                      },
-                    ]}>
+                    style={styles.inlineDayBtn}>
+                    {active && day.key === 'today' ? <LiveDot /> : null}
                     <Text
                       style={[
-                        styles.dayPillText,
-                        { color: active ? theme.accentBright : theme.textSecondary },
+                        styles.inlineDayText,
+                        { color: active ? theme.text : theme.textMuted },
                       ]}>
                       {day.label}
                     </Text>
@@ -407,64 +381,70 @@ export function MatchesScreen() {
                 );
               })}
             </View>
+          ) : null}
+        </View>
 
-            {/* Horizontal Game Filter Chips (User's Favorites First) */}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipRow}>
-              <Pressable
-                onPress={() => setSelectedGameId(undefined)}
+        {/* Game Filter Underline Bar (Zero Pill Soup!) */}
+        {subTab === 'matches' ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={[styles.gameUnderlineBar, { borderBottomColor: theme.separator }]}
+            contentContainerStyle={styles.gameUnderlineContent}>
+            <Pressable
+              onPress={() => setSelectedGameId(undefined)}
+              style={[
+                styles.gameUnderlineItem,
+                { borderBottomColor: !selectedGameId ? theme.text : 'transparent' },
+              ]}>
+              <Text
                 style={[
-                  styles.filterPill,
-                  {
-                    backgroundColor: !selectedGameId ? theme.accent : theme.backgroundCard,
-                    borderColor: !selectedGameId ? theme.accent : theme.border,
-                  },
+                  styles.gameUnderlineText,
+                  { color: !selectedGameId ? theme.text : theme.textSecondary },
                 ]}>
-                <Text
+                {t('common.all')}
+              </Text>
+            </Pressable>
+            {sortedGames.map((game) => {
+              const selected = selectedGameId === game.id;
+              return (
+                <Pressable
+                  key={game.id}
+                  onPress={() => setSelectedGameId(game.id)}
                   style={[
-                    styles.filterText,
-                    { color: !selectedGameId ? theme.accentContrast : theme.textSecondary },
+                    styles.gameUnderlineItem,
+                    { borderBottomColor: selected ? theme.text : 'transparent' },
                   ]}>
-                  {t('common.all')}
-                </Text>
-              </Pressable>
-              {sortedGames.map((game) => {
-                const selected = selectedGameId === game.id;
-                const gameColor = getGameAccentColor(game.slug);
-                return (
-                  <Pressable
-                    key={game.id}
-                    onPress={() => setSelectedGameId(game.id)}
+                  <Text
                     style={[
-                      styles.filterPill,
-                      {
-                        backgroundColor: selected ? theme.accent : theme.backgroundCard,
-                        borderColor: selected ? theme.accent : theme.border,
-                      },
+                      styles.gameUnderlineText,
+                      { color: selected ? theme.text : theme.textSecondary },
                     ]}>
-                    <View
-                      style={[
-                        styles.chipDot,
-                        { backgroundColor: selected ? theme.accentContrast : gameColor },
-                      ]}
-                    />
-                    <Text
-                      style={[
-                        styles.filterText,
-                        { color: selected ? theme.accentContrast : theme.textSecondary },
-                      ]}>
-                      {game.full_name}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+                    {game.full_name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+      </View>
 
-            {matchesQuery.isLoading ? (
-              <MatchListSkeleton rows={4} />
-            ) : matchesQuery.error ? (
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            tintColor={theme.text}
+          />
+        }>
+        {subTab === 'matches' ? (
+          matchesQuery.isLoading ? (
+            <View style={{ padding: Spacing.three }}>
+              <MatchListSkeleton rows={5} />
+            </View>
+          ) : matchesQuery.error ? (
+            <View style={{ padding: Spacing.three }}>
               <AthetiksCard>
                 <Text style={[styles.emptyTitle, { color: theme.text }]}>
                   {t('matches.noConnectionTitle')}
@@ -473,45 +453,150 @@ export function MatchesScreen() {
                   {t('matches.noConnectionBody')}
                 </Text>
               </AthetiksCard>
-            ) : (
-              <View style={styles.sectionStack}>
-                {/* Integrated ★ Tus Favoritos Section */}
-                {!selectedGameId ? (
-                  <View style={styles.favBlock}>
-                    <View style={styles.favHeaderRow}>
-                      <View style={styles.favHeaderTitleWrap}>
-                        <AppIcon
-                          name={{ ios: 'star.fill', android: 'star', web: 'star' }}
-                          size={14}
-                          color={theme.accentBright}
-                        />
-                        <Text style={[styles.favSectionTitle, { color: theme.text }]}>
-                          {t('matches.favoritesSection')}
-                        </Text>
-                        {favoriteMatches.length > 0 ? (
-                          <View
-                            style={[styles.countBadge, { backgroundColor: theme.accentSoft }]}>
-                            <Text style={[styles.countBadgeText, { color: theme.accentBright }]}>
-                              {favoriteMatches.length}
-                            </Text>
-                          </View>
-                        ) : null}
-                      </View>
+            </View>
+          ) : (
+            <View>
+              {/* Compact Full-Bleed Favoritos Strip (Option 1 OLED Pattern) */}
+              {!selectedGameId ? (
+                <View>
+                  <Pressable
+                    onPress={() => favoriteMatches.length === 0 && setSubTab('explore')}
+                    style={[
+                      styles.favStrip,
+                      {
+                        backgroundColor: theme.backgroundElement,
+                        borderBottomColor: theme.separator,
+                      },
+                    ]}>
+                    <View style={styles.favStripLeft}>
+                      <AppIcon
+                        name={{ ios: 'star.fill', android: 'star', web: 'star' }}
+                        size={14}
+                        color={theme.live}
+                      />
+                      <Text style={[styles.favStripLabel, { color: theme.textSecondary }]}>
+                        {t('matches.favoritesSection')}
+                      </Text>
+                      <Text
+                        style={[styles.favStripSummary, { color: theme.text }]}
+                        numberOfLines={1}>
+                        {favoriteMatches.length > 0
+                          ? `${favoriteMatches.length}`
+                          : t('matches.pickFavoritesCta')}
+                      </Text>
                     </View>
+                    <Pressable
+                      onPress={() => setSubTab('explore')}
+                      hitSlop={8}
+                      style={styles.favStripAction}>
+                      <Text style={[styles.favStripActionText, { color: theme.textSecondary }]}>
+                        {t('profile.editGames')}
+                      </Text>
+                      <AppIcon
+                        name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+                        size={14}
+                        color={theme.textMuted}
+                      />
+                    </Pressable>
+                  </Pressable>
 
-                    {favoriteMatches.length > 0 ? (
-                      <View
+                  {favoriteMatches.length > 0 ? (
+                    <View>
+                      {favoriteMatches.map((match) => (
+                        <BroadcastMatchRow
+                          key={`fav-${match.id}`}
+                          match={match}
+                          isFavorite={isMatchFavorite(match)}
+                          onOpenMatch={() => setSelectedMatchId(match.id)}
+                          onOpenTournament={() =>
+                            setSelectedTournament({
+                              id:
+                                match.tournament?.id ??
+                                `tourney-${match.game?.slug ?? 'valorant'}`,
+                              name:
+                                match.tournament?.tournament_name ??
+                                `${match.game?.full_name ?? 'Esports'} League`,
+                              gameSlug: match.game?.slug ?? 'valorant',
+                            })
+                          }
+                          onToggleStar={() => handleToggleStar(match)}
+                        />
+                      ))}
+                    </View>
+                  ) : null}
+
+                  {accessToken && widgetSnapshotQuery.data?.snapshot ? (
+                    <View style={{ padding: Spacing.three }}>
+                      <HomeWidgetPreview snapshot={widgetSnapshotQuery.data.snapshot} />
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+
+              {/* Edge-to-Edge Game Groups (Zero Bordered Card Soup) */}
+              {groupedByGame.length === 0 ? (
+                <View style={{ padding: Spacing.three }}>
+                  <AthetiksCard>
+                    <Text style={[styles.emptyTitle, { color: theme.text }]}>
+                      {t('matches.noMatchesFilter')}
+                    </Text>
+                    <Text style={[styles.bodyMuted, { color: theme.textSecondary }]}>
+                      {t('matches.tryOtherGame')}
+                    </Text>
+                    <ActionPill
+                      label={t('common.all')}
+                      variant="secondary"
+                      onPress={() => setSelectedGameId(undefined)}
+                    />
+                  </AthetiksCard>
+                </View>
+              ) : (
+                groupedByGame.map((group) => {
+                  const isCollapsed = Boolean(collapsedGames[group.slug]);
+                  const gameAccent = getGameAccentColor(group.slug);
+                  return (
+                    <View key={group.slug} style={styles.gameSection}>
+                      <Pressable
+                        onPress={() => toggleGroupCollapse(group.slug)}
                         style={[
-                          styles.groupedList,
-                          {
-                            backgroundColor: theme.backgroundCard,
-                            borderColor: theme.accentBorder,
-                          },
+                          styles.gameSectionHeader,
+                          { borderBottomColor: theme.separator },
                         ]}>
-                        {favoriteMatches.map((match, idx) => (
-                          <View key={`fav-${match.id}`}>
-                            {idx > 0 ? <HairlineDivider /> : null}
+                        <View style={styles.gameSectionLeft}>
+                          <View
+                            style={[styles.gameAccentTick, { backgroundColor: gameAccent }]}
+                          />
+                          <Text style={[styles.gameSectionTitle, { color: theme.text }]}>
+                            {group.name}
+                          </Text>
+                          <Text style={[styles.gameSectionCount, { color: theme.textMuted }]}>
+                            {group.matches.length}
+                          </Text>
+                          {group.hasLive ? (
+                            <View style={styles.sectionLiveInline}>
+                              <LiveDot />
+                              <Text style={[styles.sectionLiveText, { color: theme.live }]}>
+                                {t('common.live')}
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+
+                        <AppIcon
+                          name={{
+                            ios: isCollapsed ? 'chevron.down' : 'chevron.up',
+                            android: isCollapsed ? 'expand_more' : 'expand_less',
+                            web: isCollapsed ? 'expand_more' : 'expand_less',
+                          }}
+                          size={16}
+                          color={theme.textMuted}
+                        />
+                      </Pressable>
+
+                      {!isCollapsed
+                        ? group.matches.map((match) => (
                             <BroadcastMatchRow
+                              key={match.id}
                               match={match}
                               isFavorite={isMatchFavorite(match)}
                               onOpenMatch={() => setSelectedMatchId(match.id)}
@@ -528,237 +613,107 @@ export function MatchesScreen() {
                               }
                               onToggleStar={() => handleToggleStar(match)}
                             />
-                          </View>
-                        ))}
-                      </View>
-                    ) : (
-                      <View
-                        style={[
-                          styles.favEmptyBanner,
-                          { backgroundColor: theme.backgroundCard, borderColor: theme.border },
-                        ]}>
-                        <Text style={[styles.favEmptyText, { color: theme.textSecondary }]}>
-                          {t('matches.favoritesEmptyHint')}
-                        </Text>
-                        <Pressable
-                          onPress={() => setSubTab('explore')}
-                          style={[
-                            styles.favEmptyCta,
-                            {
-                              backgroundColor: theme.backgroundElevated,
-                              borderColor: theme.accentBorder,
-                            },
-                          ]}>
-                          <Text style={[styles.favEmptyCtaText, { color: theme.accentBright }]}>
-                            {t('matches.pickFavoritesCta')}
-                          </Text>
-                        </Pressable>
-                      </View>
-                    )}
+                          ))
+                        : null}
+                    </View>
+                  );
+                })
+              )}
 
-                    {accessToken && widgetSnapshotQuery.data?.snapshot ? (
-                      <HomeWidgetPreview snapshot={widgetSnapshotQuery.data.snapshot} />
-                    ) : null}
-                  </View>
-                ) : null}
-
-                {/* Matches Grouped By Game (Collapsible Sections) */}
-                {groupedByGame.length === 0 ? (
-                  <AthetiksCard>
-                    <Text style={[styles.emptyTitle, { color: theme.text }]}>
-                      {t('matches.noMatchesFilter')}
-                    </Text>
-                    <Text style={[styles.bodyMuted, { color: theme.textSecondary }]}>
-                      {t('matches.tryOtherGame')}
-                    </Text>
-                    <ActionPill
-                      label={t('common.all')}
-                      variant="secondary"
-                      onPress={() => setSelectedGameId(undefined)}
-                    />
-                  </AthetiksCard>
-                ) : (
-                  groupedByGame.map((group) => {
-                    const isCollapsed = Boolean(collapsedGames[group.slug]);
-                    const gameAccent = getGameAccentColor(group.slug);
-                    return (
-                      <View
-                        key={group.slug}
-                        style={[
-                          styles.gameGroupCard,
-                          {
-                            backgroundColor: theme.backgroundCard,
-                            borderColor: group.hasLive ? theme.accentBorder : theme.border,
-                          },
-                        ]}>
-                        {/* Collapsible Game Header */}
-                        <Pressable
-                          onPress={() => toggleGroupCollapse(group.slug)}
-                          style={[
-                            styles.gameGroupHeader,
-                            { backgroundColor: theme.backgroundElevated },
-                          ]}>
-                          <View style={[styles.gameGroupDot, { backgroundColor: gameAccent }]} />
-                          <Text style={[styles.gameGroupTitle, { color: theme.text }]}>
-                            {group.name}
-                          </Text>
-                          <View
-                            style={[
-                              styles.countBadge,
-                              { backgroundColor: theme.backgroundCard },
-                            ]}>
-                            <Text style={[styles.countBadgeText, { color: theme.textSecondary }]}>
-                              {group.matches.length}
-                            </Text>
-                          </View>
-
-                          {group.hasLive ? (
-                            <View style={[styles.groupLivePill, { backgroundColor: theme.liveSoft }]}>
-                              <LiveDot />
-                              <Text style={[styles.groupLiveText, { color: theme.live }]}>
-                                {t('common.live')}
-                              </Text>
-                            </View>
-                          ) : null}
-
-                          <View style={{ flex: 1 }} />
-                          <AppIcon
-                            name={{
-                              ios: isCollapsed ? 'chevron.down' : 'chevron.up',
-                              android: isCollapsed ? 'expand_more' : 'expand_less',
-                              web: isCollapsed ? 'expand_more' : 'expand_less',
-                            }}
-                            size={16}
-                            color={theme.textMuted}
-                          />
-                        </Pressable>
-
-                        {!isCollapsed ? (
-                          <View>
-                            {group.matches.map((match, idx) => (
-                              <View key={match.id}>
-                                {idx > 0 ? <HairlineDivider /> : null}
-                                <BroadcastMatchRow
-                                  match={match}
-                                  isFavorite={isMatchFavorite(match)}
-                                  onOpenMatch={() => setSelectedMatchId(match.id)}
-                                  onOpenTournament={() =>
-                                    setSelectedTournament({
-                                      id:
-                                        match.tournament?.id ??
-                                        `tourney-${match.game?.slug ?? 'valorant'}`,
-                                      name:
-                                        match.tournament?.tournament_name ??
-                                        `${match.game?.full_name ?? 'Esports'} League`,
-                                      gameSlug: match.game?.slug ?? 'valorant',
-                                    })
-                                  }
-                                  onToggleStar={() => handleToggleStar(match)}
-                                />
-                              </View>
-                            ))}
-                          </View>
-                        ) : null}
-                      </View>
-                    );
-                  })
-                )}
-
-                <Text style={[styles.attribution, { color: theme.textMuted }]}>
-                  {t('matches.attribution')}
-                </Text>
-              </View>
-            )}
-          </>
-        ) : (
-          /* EQUIPOS (Teams & Pro Players Directory) */
-          <View style={styles.sectionStack}>
-            <View
-              style={[
-                styles.searchBox,
-                { backgroundColor: theme.backgroundCard, borderColor: theme.border },
-              ]}>
-              <AppIcon
-                name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
-                size={16}
-                color={theme.textMuted}
-              />
-              <TextInput
-                value={teamSearch}
-                onChangeText={setTeamSearch}
-                placeholder={t('matches.searchPlaceholder')}
-                placeholderTextColor={theme.textMuted}
-                style={[styles.searchInput, { color: theme.text }]}
-              />
+              <Text style={[styles.attribution, { color: theme.textMuted }]}>
+                {t('matches.attribution')}
+              </Text>
             </View>
-
-            <Pressable
-              onPress={() => {
-                if (!accessToken) {
-                  Alert.alert(t('common.signIn'), t('matches.signInToFollowBody'));
-                  return;
-                }
-                setRegisterTeamOpen(true);
-              }}
-              style={[
-                styles.registerCta,
-                { backgroundColor: theme.backgroundCard, borderColor: theme.accentBorder },
-              ]}>
-              <View style={[styles.registerIconWrap, { backgroundColor: theme.accentSoft }]}>
+          )
+        ) : (
+          /* EQUIPOS (Clean Edge-to-Edge Teams & Pro Players Directory) */
+          <View style={styles.directoryContainer}>
+            <View style={styles.directoryControls}>
+              <View style={[styles.searchBox, { backgroundColor: theme.backgroundCard }]}>
                 <AppIcon
-                  name={{ ios: 'plus', android: 'add', web: 'add' }}
+                  name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
                   size={16}
-                  color={theme.accent}
+                  color={theme.textMuted}
+                />
+                <TextInput
+                  value={teamSearch}
+                  onChangeText={setTeamSearch}
+                  placeholder={t('matches.searchPlaceholder')}
+                  placeholderTextColor={theme.textMuted}
+                  style={[styles.searchInput, { color: theme.text }]}
                 />
               </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[styles.rowPrimary, { color: theme.text }]}>
-                  {t('matches.missingTeamTitle')}
-                </Text>
-                <Text style={[styles.rowSecondary, { color: theme.textSecondary }]}>
-                  {t('matches.missingTeamSubtitle')}
-                </Text>
-              </View>
-              <AppIcon
-                name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
-                size={15}
-                color={theme.accentBright}
-              />
-            </Pressable>
+
+              <Pressable
+                onPress={() => {
+                  if (!accessToken) {
+                    Alert.alert(t('common.signIn'), t('matches.signInToFollowBody'));
+                    return;
+                  }
+                  setRegisterTeamOpen(true);
+                }}
+                style={[styles.registerBar, { backgroundColor: theme.backgroundCard }]}>
+                <AppIcon
+                  name={{ ios: 'plus', android: 'add', web: 'add' }}
+                  size={18}
+                  color={theme.accent}
+                />
+                <View style={{ flex: 1, gap: 1 }}>
+                  <Text style={[styles.rowPrimary, { color: theme.text }]}>
+                    {t('matches.missingTeamTitle')}
+                  </Text>
+                  <Text style={[styles.rowSecondary, { color: theme.textSecondary }]}>
+                    {t('matches.missingTeamSubtitle')}
+                  </Text>
+                </View>
+                <AppIcon
+                  name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+                  size={16}
+                  color={theme.textMuted}
+                />
+              </Pressable>
+            </View>
 
             {orgsQuery.isLoading || playersQuery.isLoading ? (
-              <MatchListSkeleton rows={4} />
+              <View style={{ padding: Spacing.three }}>
+                <MatchListSkeleton rows={4} />
+              </View>
             ) : (
               <>
-                <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>
-                  {t('matches.organizations')} ({organizations.length})
-                </Text>
+                <View
+                  style={[
+                    styles.directorySectionHeader,
+                    { borderBottomColor: theme.separator },
+                  ]}>
+                  <Text style={[styles.directorySectionTitle, { color: theme.textSecondary }]}>
+                    {t('matches.organizations')} · {organizations.length}
+                  </Text>
+                </View>
+
                 {organizations.length === 0 ? (
-                  <AthetiksCard>
-                    <Text style={[styles.emptyTitle, { color: theme.text }]}>
-                      {t('matches.notFoundOrg')} "{teamSearch}"
-                    </Text>
-                    <Text style={[styles.bodyMuted, { color: theme.textSecondary }]}>
-                      {t('matches.notFoundOrgBody')}
-                    </Text>
-                    <ActionPill
-                      label={t('matches.registerNow')}
-                      onPress={() => {
-                        if (!accessToken) {
-                          Alert.alert(t('common.signIn'), t('matches.signInToFollowBody'));
-                          return;
-                        }
-                        setRegisterTeamOpen(true);
-                      }}
-                    />
-                  </AthetiksCard>
+                  <View style={{ padding: Spacing.three }}>
+                    <AthetiksCard>
+                      <Text style={[styles.emptyTitle, { color: theme.text }]}>
+                        {t('matches.notFoundOrg')} "{teamSearch}"
+                      </Text>
+                      <Text style={[styles.bodyMuted, { color: theme.textSecondary }]}>
+                        {t('matches.notFoundOrgBody')}
+                      </Text>
+                      <ActionPill
+                        label={t('matches.registerNow')}
+                        onPress={() => {
+                          if (!accessToken) {
+                            Alert.alert(t('common.signIn'), t('matches.signInToFollowBody'));
+                            return;
+                          }
+                          setRegisterTeamOpen(true);
+                        }}
+                      />
+                    </AthetiksCard>
+                  </View>
                 ) : (
-                  <View
-                    style={[
-                      styles.groupedList,
-                      { backgroundColor: theme.backgroundCard, borderColor: theme.border },
-                    ]}>
-                    {organizations.map((org, index) => {
+                  <View>
+                    {organizations.map((org) => {
                       const existingFollow = followMap.get(`organization:${org.id}`);
                       const isFollowingOrg =
                         Boolean(existingFollow) ||
@@ -771,218 +726,204 @@ export function MatchesScreen() {
                           : t('matches.rosterPlural');
 
                       return (
-                        <View key={org.id}>
-                          {index > 0 ? <HairlineDivider /> : null}
-                          <View style={styles.listRowBlock}>
-                            <View style={styles.rowBetween}>
-                              <TeamCrest
-                                tag={org.short_tag}
-                                logoUrl={org.logo_image_address}
-                                size={42}
-                              />
-                              <View style={{ flex: 1, gap: 2 }}>
-                                <View style={styles.orgNameRow}>
-                                  <Text style={[styles.rowPrimary, { color: theme.text }]}>
-                                    {org.full_name}
-                                  </Text>
-                                  {org.verification_status === 'community_registered' ? (
-                                    <Text style={[styles.communityTag, { color: theme.accentBright }]}>
-                                      {t('matches.community')}
-                                    </Text>
-                                  ) : null}
-                                </View>
-                                <Text style={[styles.rowSecondary, { color: theme.textMuted }]}>
-                                  {org.short_tag} · {org.region_name ?? 'Global'} · {rosterCount}{' '}
-                                  {rosterLabel}
-                                </Text>
-                              </View>
+                        <View
+                          key={org.id}
+                          style={[
+                            styles.directoryRowBlock,
+                            { borderBottomColor: theme.separator },
+                          ]}>
+                          <View style={styles.rowBetween}>
+                            <TeamCrest
+                              tag={org.short_tag}
+                              logoUrl={org.logo_image_address}
+                              size={36}
+                            />
+                            <View style={{ flex: 1, gap: 2 }}>
+                              <Text style={[styles.rowPrimary, { color: theme.text }]}>
+                                {org.full_name}
+                              </Text>
+                              <Text style={[styles.rowSecondary, { color: theme.textSecondary }]}>
+                                {org.short_tag} · {org.region_name ?? 'Global'} · {rosterCount}{' '}
+                                {rosterLabel}
+                              </Text>
+                            </View>
+                            <Pressable
+                              onPress={() =>
+                                toggleFollowMutation.mutate({
+                                  entityType: 'organization',
+                                  entityId: org.id,
+                                  existing: existingFollow,
+                                })
+                              }
+                              style={[
+                                styles.followBtn,
+                                {
+                                  backgroundColor: isFollowingOrg
+                                    ? theme.backgroundElevated
+                                    : theme.text,
+                                },
+                              ]}>
+                              <Text
+                                style={[
+                                  styles.followBtnText,
+                                  { color: isFollowingOrg ? theme.text : '#000000' },
+                                ]}>
+                                {isFollowingOrg ? t('matches.following') : t('matches.follow')}
+                              </Text>
+                            </Pressable>
+                          </View>
+
+                          {existingFollow ? (
+                            <View style={styles.prefRow}>
                               <Pressable
                                 onPress={() =>
-                                  toggleFollowMutation.mutate({
-                                    entityType: 'organization',
-                                    entityId: org.id,
-                                    existing: existingFollow,
+                                  updateFollowPrefsMutation.mutate({
+                                    ...existingFollow,
+                                    notify_on_match_start: !existingFollow.notify_on_match_start,
                                   })
                                 }
-                                style={[
-                                  styles.compactToggle,
-                                  {
-                                    backgroundColor: isFollowingOrg
-                                      ? theme.backgroundElevated
-                                      : theme.accent,
-                                    borderColor: isFollowingOrg ? theme.border : theme.accent,
-                                  },
-                                ]}>
+                                style={styles.iconAction}>
+                                <AppIcon
+                                  name={{
+                                    ios: existingFollow.notify_on_match_start
+                                      ? 'bell.fill'
+                                      : 'bell.slash',
+                                    android: existingFollow.notify_on_match_start
+                                      ? 'notifications_active'
+                                      : 'notifications_off',
+                                    web: existingFollow.notify_on_match_start
+                                      ? 'notifications_active'
+                                      : 'notifications_off',
+                                  }}
+                                  size={13}
+                                  color={
+                                    existingFollow.notify_on_match_start
+                                      ? theme.text
+                                      : theme.textMuted
+                                  }
+                                />
                                 <Text
                                   style={[
-                                    styles.compactToggleText,
+                                    styles.prefLabel,
                                     {
-                                      color: isFollowingOrg ? theme.text : theme.accentContrast,
+                                      color: existingFollow.notify_on_match_start
+                                        ? theme.text
+                                        : theme.textMuted,
                                     },
                                   ]}>
-                                  {isFollowingOrg ? t('matches.following') : t('matches.follow')}
+                                  {existingFollow.notify_on_match_start
+                                    ? t('matches.alerts')
+                                    : t('matches.muted')}
+                                </Text>
+                              </Pressable>
+
+                              <Pressable
+                                onPress={() =>
+                                  updateFollowPrefsMutation.mutate({
+                                    ...existingFollow,
+                                    show_in_home_widget: !existingFollow.show_in_home_widget,
+                                  })
+                                }
+                                style={styles.iconAction}>
+                                <AppIcon
+                                  name={{
+                                    ios: existingFollow.show_in_home_widget ? 'pin.fill' : 'pin',
+                                    android: 'push_pin',
+                                    web: 'push_pin',
+                                  }}
+                                  size={13}
+                                  color={
+                                    existingFollow.show_in_home_widget
+                                      ? theme.text
+                                      : theme.textMuted
+                                  }
+                                />
+                                <Text
+                                  style={[
+                                    styles.prefLabel,
+                                    {
+                                      color: existingFollow.show_in_home_widget
+                                        ? theme.text
+                                        : theme.textMuted,
+                                    },
+                                  ]}>
+                                  {existingFollow.show_in_home_widget
+                                    ? t('matches.inWidget')
+                                    : t('matches.noWidget')}
                                 </Text>
                               </Pressable>
                             </View>
-
-                            {existingFollow ? (
-                              <View style={styles.prefRow}>
-                                <Pressable
-                                  onPress={() =>
-                                    updateFollowPrefsMutation.mutate({
-                                      ...existingFollow,
-                                      notify_on_match_start: !existingFollow.notify_on_match_start,
-                                    })
-                                  }
-                                  style={styles.iconAction}>
-                                  <AppIcon
-                                    name={{
-                                      ios: existingFollow.notify_on_match_start
-                                        ? 'bell.fill'
-                                        : 'bell.slash',
-                                      android: existingFollow.notify_on_match_start
-                                        ? 'notifications_active'
-                                        : 'notifications_off',
-                                      web: existingFollow.notify_on_match_start
-                                        ? 'notifications_active'
-                                        : 'notifications_off',
-                                    }}
-                                    size={13}
-                                    color={
-                                      existingFollow.notify_on_match_start
-                                        ? theme.accentBright
-                                        : theme.textMuted
-                                    }
-                                  />
-                                  <Text
-                                    style={[
-                                      styles.prefLabel,
-                                      {
-                                        color: existingFollow.notify_on_match_start
-                                          ? theme.text
-                                          : theme.textMuted,
-                                      },
-                                    ]}>
-                                    {existingFollow.notify_on_match_start
-                                      ? t('matches.alerts')
-                                      : t('matches.muted')}
-                                  </Text>
-                                </Pressable>
-
-                                <Pressable
-                                  onPress={() =>
-                                    updateFollowPrefsMutation.mutate({
-                                      ...existingFollow,
-                                      show_in_home_widget: !existingFollow.show_in_home_widget,
-                                    })
-                                  }
-                                  style={styles.iconAction}>
-                                  <AppIcon
-                                    name={{
-                                      ios: existingFollow.show_in_home_widget ? 'pin.fill' : 'pin',
-                                      android: 'push_pin',
-                                      web: 'push_pin',
-                                    }}
-                                    size={13}
-                                    color={
-                                      existingFollow.show_in_home_widget
-                                        ? theme.accentBright
-                                        : theme.textMuted
-                                    }
-                                  />
-                                  <Text
-                                    style={[
-                                      styles.prefLabel,
-                                      {
-                                        color: existingFollow.show_in_home_widget
-                                          ? theme.text
-                                          : theme.textMuted,
-                                      },
-                                    ]}>
-                                    {existingFollow.show_in_home_widget
-                                      ? t('matches.inWidget')
-                                      : t('matches.noWidget')}
-                                  </Text>
-                                </Pressable>
-                              </View>
-                            ) : null}
-                          </View>
+                          ) : null}
                         </View>
                       );
                     })}
                   </View>
                 )}
 
-                <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>
-                  {t('matches.proPlayers')} ({players.length})
-                </Text>
                 <View
                   style={[
-                    styles.groupedList,
-                    { backgroundColor: theme.backgroundCard, borderColor: theme.border },
+                    styles.directorySectionHeader,
+                    { borderBottomColor: theme.separator, marginTop: 12 },
                   ]}>
-                  {players.map((player, index) => {
+                  <Text style={[styles.directorySectionTitle, { color: theme.textSecondary }]}>
+                    {t('matches.proPlayers')} · {players.length}
+                  </Text>
+                </View>
+
+                <View>
+                  {players.map((player) => {
                     const existingFollow = followMap.get(`player:${player.id}`);
                     const gameAccent = getGameAccentColor(player.current_roster?.game?.slug);
                     return (
-                      <View key={player.id}>
-                        {index > 0 ? <HairlineDivider /> : null}
-                        <View style={[styles.listRowBlock, styles.rowBetween]}>
-                          <PlayerAvatar
-                            handle={player.in_game_handle}
-                            photoUrl={player.photo_image_address}
-                            size={44}
-                            accentColor={gameAccent}
-                          />
-                          <View style={{ flex: 1, gap: 2 }}>
-                            <View style={styles.orgNameRow}>
-                              <Text style={[styles.rowPrimary, { color: theme.text }]}>
-                                {player.in_game_handle}
-                              </Text>
-                              {player.current_roster?.organization ? (
-                                <View
-                                  style={[
-                                    styles.miniTagPill,
-                                    { backgroundColor: theme.backgroundElevated },
-                                  ]}>
-                                  <Text
-                                    style={[styles.miniTagText, { color: theme.textSecondary }]}>
-                                    {player.current_roster.organization.short_tag}
-                                  </Text>
-                                </View>
-                              ) : null}
-                            </View>
-                            <Text style={[styles.rowSecondary, { color: theme.textMuted }]}>
-                              {player.current_roster?.game?.full_name ?? 'Esports'} ·{' '}
-                              {player.primary_role ?? 'Pro'}
-                            </Text>
-                          </View>
-                          <Pressable
-                            onPress={() =>
-                              toggleFollowMutation.mutate({
-                                entityType: 'player',
-                                entityId: player.id,
-                                existing: existingFollow,
-                              })
-                            }
-                            style={[
-                              styles.compactToggle,
-                              {
-                                backgroundColor: existingFollow
-                                  ? theme.backgroundElevated
-                                  : theme.accent,
-                                borderColor: existingFollow ? theme.border : theme.accent,
-                              },
-                            ]}>
-                            <Text
-                              style={[
-                                styles.compactToggleText,
-                                { color: existingFollow ? theme.text : theme.accentContrast },
-                              ]}>
-                              {existingFollow ? t('matches.following') : t('matches.follow')}
-                            </Text>
-                          </Pressable>
+                      <View
+                        key={player.id}
+                        style={[
+                          styles.directoryRowBlock,
+                          styles.rowBetween,
+                          { borderBottomColor: theme.separator },
+                        ]}>
+                        <PlayerAvatar
+                          handle={player.in_game_handle}
+                          photoUrl={player.photo_image_address}
+                          size={38}
+                          accentColor={gameAccent}
+                        />
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text style={[styles.rowPrimary, { color: theme.text }]}>
+                            {player.in_game_handle}
+                            {player.current_roster?.organization
+                              ? `  ${player.current_roster.organization.short_tag}`
+                              : ''}
+                          </Text>
+                          <Text style={[styles.rowSecondary, { color: theme.textSecondary }]}>
+                            {player.current_roster?.game?.full_name ?? 'Esports'} ·{' '}
+                            {player.primary_role ?? 'Pro'}
+                          </Text>
                         </View>
+                        <Pressable
+                          onPress={() =>
+                            toggleFollowMutation.mutate({
+                              entityType: 'player',
+                              entityId: player.id,
+                              existing: existingFollow,
+                            })
+                          }
+                          style={[
+                            styles.followBtn,
+                            {
+                              backgroundColor: existingFollow
+                                ? theme.backgroundElevated
+                                : theme.text,
+                            },
+                          ]}>
+                          <Text
+                            style={[
+                              styles.followBtnText,
+                              { color: existingFollow ? theme.text : '#000000' },
+                            ]}>
+                            {existingFollow ? t('matches.following') : t('matches.follow')}
+                          </Text>
+                        </Pressable>
                       </View>
                     );
                   })}
@@ -1030,6 +971,10 @@ export function MatchesScreen() {
   );
 }
 
+/**
+ * Apple Sports / FotMob + Barlow Condensed edge-to-edge match row.
+ * Zero nested bordered cards — crisp hairline dividers and tabular athletic scores.
+ */
 function BroadcastMatchRow({
   match,
   isFavorite,
@@ -1047,54 +992,133 @@ function BroadcastMatchRow({
   const { t } = useI18n();
   const isLive = match.match_status === 'live';
   const isCompleted = match.match_status === 'completed';
+  const showScores = isLive || isCompleted;
 
   const homeOrg = match.home_roster?.organization;
   const awayOrg = match.away_roster?.organization;
+  const homeLeads = showScores && match.home_roster_score > match.away_roster_score;
+  const awayLeads = showScores && match.away_roster_score > match.home_roster_score;
 
   return (
-    <View style={styles.matchCardContainer}>
-      {/* Top Meta Row: Clickable Tournament Pill + Status + Quick Favorite Star */}
-      <View style={styles.matchTopRow}>
+    <View
+      style={[
+        styles.matchRowOuter,
+        {
+          borderBottomColor: theme.separator,
+          backgroundColor: isLive ? theme.backgroundElement : theme.background,
+        },
+      ]}>
+      {/* Quiet Tournament Sub-header */}
+      <View style={styles.matchMetaLine}>
         <Pressable
           onPress={onOpenTournament}
           hitSlop={6}
-          style={({ pressed }) => [
-            styles.tournamentLinkBtn,
-            pressed && { opacity: 0.7 },
-          ]}>
-          <Text style={[styles.tournamentLinkText, { color: theme.textSecondary }]} numberOfLines={1}>
+          style={({ pressed }) => [styles.tournamentLinkBtn, pressed && { opacity: 0.65 }]}>
+          <Text
+            style={[styles.tournamentLinkText, { color: theme.textSecondary }]}
+            numberOfLines={1}>
             {match.tournament?.tournament_name ?? `${match.game?.full_name ?? 'Esports'} League`}
           </Text>
           <AppIcon
             name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
             size={12}
-            color={theme.accentBright}
+            color={theme.textMuted}
           />
         </Pressable>
 
-        <View style={styles.matchTopRight}>
-          <Text style={[styles.boTag, { color: theme.textMuted }]}>
-            BO{match.best_of_maps_count}
-          </Text>
+        <Text style={[styles.boMeta, { color: theme.textMuted }]}>
+          BO{match.best_of_maps_count}
+        </Text>
+      </View>
 
-          {isLive ? (
-            <View style={[styles.inlineLivePill, { backgroundColor: theme.liveSoft }]}>
-              <LiveDot />
-              <Text style={[styles.inlineLiveText, { color: theme.live }]}>{t('common.live')}</Text>
-            </View>
-          ) : isCompleted ? (
-            <View style={[styles.inlineStatusPill, { backgroundColor: theme.successSoft }]}>
-              <Text style={[styles.inlineStatusText, { color: theme.success }]}>
-                {t('common.finished')}
+      {/* Main Match Row: Stacked 2-Team Scoreboard | Vertical Hairline | Status Rail */}
+      <Pressable
+        onPress={onOpenMatch}
+        style={({ pressed }) => [styles.matchMainRow, pressed && { opacity: 0.72 }]}>
+        <View style={styles.teamsColumn}>
+          <View style={styles.teamLine}>
+            <View style={styles.teamIdentity}>
+              <TeamCrest
+                tag={homeOrg?.short_tag ?? 'HOM'}
+                logoUrl={homeOrg?.logo_image_address}
+                size={24}
+              />
+              <Text
+                style={[
+                  styles.teamName,
+                  {
+                    color: awayLeads ? theme.textSecondary : theme.text,
+                    fontWeight: homeLeads || !showScores ? '600' : '500',
+                  },
+                ]}
+                numberOfLines={1}>
+                {homeOrg?.full_name ?? 'Home'}
               </Text>
             </View>
-          ) : (
-            <Text style={[styles.inlineTimeText, { color: theme.accentBright }]}>
-              {formatShortTime(match.scheduled_start_timestamp, t('common.soon'))}
-            </Text>
-          )}
+            {showScores ? (
+              <Text
+                style={[
+                  styles.teamScore,
+                  { color: awayLeads ? theme.textMuted : theme.text },
+                ]}>
+                {match.home_roster_score}
+              </Text>
+            ) : null}
+          </View>
 
-          <Pressable onPress={onToggleStar} hitSlop={8} style={styles.starBtn}>
+          <View style={styles.teamLine}>
+            <View style={styles.teamIdentity}>
+              <TeamCrest
+                tag={awayOrg?.short_tag ?? 'AWY'}
+                logoUrl={awayOrg?.logo_image_address}
+                size={24}
+              />
+              <Text
+                style={[
+                  styles.teamName,
+                  {
+                    color: homeLeads ? theme.textSecondary : theme.text,
+                    fontWeight: awayLeads || !showScores ? '600' : '500',
+                  },
+                ]}
+                numberOfLines={1}>
+                {awayOrg?.full_name ?? 'Away'}
+              </Text>
+            </View>
+            {showScores ? (
+              <Text
+                style={[
+                  styles.teamScore,
+                  { color: homeLeads ? theme.textMuted : theme.text },
+                ]}>
+                {match.away_roster_score}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+
+        {/* Right Status Rail (Option 1 vertical hairline separator) */}
+        <View style={[styles.statusRail, { borderLeftColor: theme.separator }]}>
+          <View style={styles.statusRailContent}>
+            {isLive ? (
+              <View style={styles.liveRow}>
+                <LiveDot />
+                <Text style={[styles.liveRailText, { color: theme.live }]}>
+                  {t('common.live')}
+                </Text>
+              </View>
+            ) : isCompleted ? (
+              <Text style={[styles.finalRailText, { color: theme.textSecondary }]}>
+                {t('common.finished')}
+              </Text>
+            ) : (
+              <Text style={[styles.timeRailText, { color: theme.text }]}>
+                {formatShortTime(match.scheduled_start_timestamp, t('common.soon'))}
+              </Text>
+            )}
+          </View>
+
+          <Pressable onPress={onToggleStar} hitSlop={10} style={styles.starBtn}>
             <AppIcon
               name={{
                 ios: isFavorite ? 'star.fill' : 'star',
@@ -1102,71 +1126,9 @@ function BroadcastMatchRow({
                 web: isFavorite ? 'star' : 'star_border',
               }}
               size={16}
-              color={isFavorite ? theme.accentBright : theme.textMuted}
+              color={isFavorite ? theme.accent : theme.textMuted}
             />
           </Pressable>
-        </View>
-      </View>
-
-      {/* Matchup Body -> Opens MatchDetailModal */}
-      <Pressable
-        onPress={onOpenMatch}
-        style={({ pressed }) => [
-          styles.matchBodyRow,
-          pressed && { opacity: 0.78 },
-        ]}>
-        {/* Home Side */}
-        <View style={styles.matchTeamLeft}>
-          <TeamCrest
-            tag={homeOrg?.short_tag ?? 'HOM'}
-            logoUrl={homeOrg?.logo_image_address}
-            size={36}
-          />
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.matchTeamName, { color: theme.text }]} numberOfLines={1}>
-              {homeOrg?.full_name ?? 'Home'}
-            </Text>
-            <Text style={[styles.matchTeamTag, { color: theme.textMuted }]}>
-              {homeOrg?.short_tag ?? 'HOM'}
-            </Text>
-          </View>
-        </View>
-
-        {/* Center Score / VS */}
-        <View
-          style={[
-            styles.scoreBox,
-            {
-              backgroundColor: isLive ? theme.liveSoft : theme.backgroundElevated,
-              borderColor: isLive ? theme.live : theme.border,
-            },
-          ]}>
-          {match.match_status === 'scheduled' ? (
-            <Text style={[styles.vsText, { color: theme.textMuted }]}>VS</Text>
-          ) : (
-            <Text style={[styles.scoreDigits, { color: isLive ? theme.live : theme.text }]}>
-              {match.home_roster_score} : {match.away_roster_score}
-            </Text>
-          )}
-        </View>
-
-        {/* Away Side */}
-        <View style={styles.matchTeamRight}>
-          <View style={{ flex: 1, alignItems: 'flex-end' }}>
-            <Text
-              style={[styles.matchTeamName, { color: theme.text, textAlign: 'right' }]}
-              numberOfLines={1}>
-              {awayOrg?.full_name ?? 'Away'}
-            </Text>
-            <Text style={[styles.matchTeamTag, { color: theme.textMuted }]}>
-              {awayOrg?.short_tag ?? 'AWY'}
-            </Text>
-          </View>
-          <TeamCrest
-            tag={awayOrg?.short_tag ?? 'AWY'}
-            logoUrl={awayOrg?.logo_image_address}
-            size={36}
-          />
         </View>
       </Pressable>
     </View>
@@ -1175,221 +1137,261 @@ function BroadcastMatchRow({
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: {
+  stickyHeader: { zIndex: 10 },
+  topNavRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
     paddingHorizontal: Spacing.three,
     paddingTop: Spacing.two,
-    paddingBottom: 112,
-    gap: Spacing.three,
+    borderBottomWidth: 1,
   },
-  segmentBar: {
+  topViewSwitch: {
     flexDirection: 'row',
-    padding: 4,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    gap: 4,
+    alignItems: 'flex-end',
+    gap: 20,
   },
-  segmentItem: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: Radius.sm,
-    alignItems: 'center',
+  primaryUnderlineTab: {
+    paddingBottom: 10,
+    borderBottomWidth: 2,
+    marginBottom: -1,
   },
-  segmentLabel: { fontSize: 13, fontWeight: '700' },
-
-  dayStrip: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  dayPill: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-    alignItems: 'center',
-  },
-  dayPillText: { fontSize: 12, fontWeight: '800', letterSpacing: 0.2 },
-
-  chipRow: { gap: 8, paddingVertical: 2 },
-  filterPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-  },
-  chipDot: { width: 7, height: 7, borderRadius: 4 },
-  filterText: { fontSize: 12, fontWeight: '700' },
-
-  sectionStack: { gap: Spacing.three },
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+  primaryTabText: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 28,
+    lineHeight: 30,
+    letterSpacing: -0.2,
     textTransform: 'uppercase',
   },
+  inlineDayStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingBottom: 12,
+  },
+  inlineDayBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  inlineDayText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
 
-  favBlock: { gap: 8 },
-  favHeaderRow: {
+  gameUnderlineBar: {
+    borderBottomWidth: 1,
+  },
+  gameUnderlineContent: {
+    paddingHorizontal: Spacing.three,
+    gap: 20,
+  },
+  gameUnderlineItem: {
+    paddingVertical: 11,
+    borderBottomWidth: 2,
+    marginBottom: -1,
+  },
+  gameUnderlineText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+
+  scrollContent: {
+    paddingBottom: 112,
+  },
+
+  favStrip: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    gap: 12,
   },
-  favHeaderTitleWrap: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  favSectionTitle: { fontSize: 14, fontWeight: '800', letterSpacing: -0.2 },
-  countBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: Radius.pill,
-  },
-  countBadgeText: { fontSize: 11, fontWeight: '800', fontVariant: ['tabular-nums'] },
-
-  favEmptyBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-  },
-  favEmptyText: { flex: 1, fontSize: 12, lineHeight: 16 },
-  favEmptyCta: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-  },
-  favEmptyCtaText: { fontSize: 11, fontWeight: '800' },
-
-  gameGroupCard: {
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  gameGroupHeader: {
+  favStripLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
+    flex: 1,
   },
-  gameGroupDot: { width: 9, height: 9, borderRadius: 5 },
-  gameGroupTitle: { fontSize: 14, fontWeight: '800', letterSpacing: -0.2 },
-  groupLivePill: {
+  favStripLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+  },
+  favStripSummary: {
+    fontSize: 13,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  favStripAction: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: Radius.pill,
+    gap: 2,
   },
-  groupLiveText: { fontSize: 10, fontWeight: '800' },
+  favStripActionText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
 
-  matchCardContainer: {
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 10,
+  gameSection: {
+    marginTop: 8,
   },
-  matchTopRow: {
+  gameSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.three,
+    paddingTop: 14,
+    paddingBottom: 9,
+    borderBottomWidth: 1,
+  },
+  gameSectionLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+  },
+  gameAccentTick: {
+    width: 3,
+    height: 14,
+    borderRadius: 2,
+  },
+  gameSectionTitle: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 16,
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+  },
+  gameSectionCount: {
+    fontFamily: DisplayFont.medium,
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
+  },
+  sectionLiveInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginLeft: 4,
+  },
+  sectionLiveText: {
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
+
+  matchRowOuter: {
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    gap: 8,
+  },
+  matchMetaLine: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
   },
   tournamentLinkBtn: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
+    flex: 1,
   },
-  tournamentLinkText: { fontSize: 11, fontWeight: '700', flexShrink: 1 },
-  matchTopRight: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  boTag: { fontSize: 10, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  inlineLivePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: Radius.pill,
+  tournamentLinkText: {
+    fontSize: 12,
+    fontWeight: '500',
+    flexShrink: 1,
   },
-  inlineLiveText: { fontSize: 10, fontWeight: '800' },
-  inlineStatusPill: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: Radius.pill,
-  },
-  inlineStatusText: { fontSize: 10, fontWeight: '800' },
-  inlineTimeText: { fontSize: 11, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  starBtn: { padding: 2 },
-
-  matchBodyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  matchTeamLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 },
-  matchTeamRight: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 },
-  matchTeamName: { fontSize: 13, fontWeight: '800' },
-  matchTeamTag: { fontSize: 10, fontWeight: '700', letterSpacing: 0.4 },
-  scoreBox: {
-    minWidth: 58,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scoreDigits: {
-    fontFamily: DisplayFont.bold,
-    fontSize: 15,
-    fontWeight: '800',
+  boMeta: {
+    fontSize: 11,
+    fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
-  vsText: { fontSize: 12, fontWeight: '800', letterSpacing: 0.6 },
 
-  groupedList: {
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    overflow: 'hidden',
+  matchMainRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
-  listRowBlock: { padding: 14, gap: 10 },
-  rowBetween: {
+  teamsColumn: {
+    flex: 1,
+    gap: 8,
+  },
+  teamLine: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
   },
-  orgNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  rowPrimary: { fontSize: 14, fontWeight: '700' },
-  rowSecondary: { fontSize: 12 },
-  communityTag: { fontSize: 10, fontWeight: '800', textTransform: 'uppercase' },
-  miniTagPill: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: Radius.sm,
-  },
-  miniTagText: { fontSize: 10, fontWeight: '800' },
-  compactToggle: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-  },
-  compactToggleText: { fontSize: 12, fontWeight: '700' },
-  prefRow: {
+  teamIdentity: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
-    paddingLeft: 52,
+    gap: 10,
+    flex: 1,
   },
-  iconAction: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  prefLabel: { fontSize: 12, fontWeight: '600' },
+  teamName: {
+    fontSize: 15,
+    flexShrink: 1,
+  },
+  teamScore: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 22,
+    lineHeight: 24,
+    minWidth: 22,
+    textAlign: 'right',
+    fontVariant: ['tabular-nums'],
+  },
 
+  statusRail: {
+    width: 82,
+    paddingLeft: 12,
+    borderLeftWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  statusRailContent: {
+    flex: 1,
+    alignItems: 'flex-end',
+  },
+  liveRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  liveRailText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
+  finalRailText: {
+    fontSize: 11,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+  },
+  timeRailText: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 17,
+    fontVariant: ['tabular-nums'],
+  },
+  starBtn: {
+    padding: 2,
+  },
+
+  directoryContainer: {
+    paddingTop: Spacing.three,
+  },
+  directoryControls: {
+    paddingHorizontal: Spacing.three,
+    gap: 10,
+    marginBottom: 14,
+  },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1397,29 +1399,60 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 11,
     borderRadius: Radius.md,
-    borderWidth: 1,
   },
   searchInput: { flex: 1, fontSize: 14, padding: 0 },
-  registerCta: {
+  registerBar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     padding: 14,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-  },
-  registerIconWrap: {
-    width: 34,
-    height: 34,
     borderRadius: Radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
-  emptyTitle: { fontSize: 15, fontWeight: '800', marginBottom: 4 },
+  directorySectionHeader: {
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+  },
+  directorySectionTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+  },
+  directoryRowBlock: {
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 13,
+    borderBottomWidth: 1,
+    gap: 10,
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  rowPrimary: { fontSize: 15, fontWeight: '600' },
+  rowSecondary: { fontSize: 12 },
+  followBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: Radius.sm,
+  },
+  followBtnText: { fontSize: 12, fontWeight: '700' },
+  prefRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 18,
+    paddingLeft: 48,
+  },
+  iconAction: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  prefLabel: { fontSize: 12, fontWeight: '600' },
+
+  emptyTitle: { fontSize: 15, fontWeight: '700', marginBottom: 4 },
   bodyMuted: { fontSize: 13, lineHeight: 19, marginBottom: 12 },
   attribution: {
     fontSize: 11,
     textAlign: 'center',
-    paddingVertical: 6,
+    paddingVertical: 20,
   },
 });

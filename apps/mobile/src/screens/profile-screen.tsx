@@ -21,12 +21,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/athetiks/app-icon';
 import { ProPaywallModal } from '@/components/athetiks/pro-paywall-modal';
-import {
-  ActionPill,
-  AthetiksCard,
-  GameBadge,
-  MetricTile,
-} from '@/components/athetiks/ui-primitives';
+import { ActionPill, StatStrip } from '@/components/athetiks/ui-primitives';
 import { AppSettingsModal } from '@/components/profile/app-settings-modal';
 import { DisplayFont, getGameAccentColor, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -47,17 +42,19 @@ import {
   type ProfileMediaSlot,
 } from '@/services/profile-media';
 
+const DEFAULT_EDITORIAL_BANNER = require('../../assets/images/profile-banner-editorial.jpg');
+
 const PLATFORM_META: Record<
   GamingPlatformId,
-  { abbr: string; color: string; buildUrl: (handle: string) => string | null }
+  { label: string; color: string; buildUrl: (handle: string) => string | null }
 > = {
   riot: {
-    abbr: 'RIOT',
+    label: 'Riot',
     color: '#FF4655',
     buildUrl: (h) => `https://tracker.gg/valorant/profile/riot/${encodeURIComponent(h)}/overview`,
   },
   steam: {
-    abbr: 'STEAM',
+    label: 'Steam',
     color: '#38BDF8',
     buildUrl: (h) =>
       /^\d{15,20}$/.test(h)
@@ -65,35 +62,35 @@ const PLATFORM_META: Record<
         : `https://steamcommunity.com/id/${encodeURIComponent(h)}`,
   },
   epic: {
-    abbr: 'FORTNITE',
+    label: 'Epic / Fortnite',
     color: '#A855F7',
     buildUrl: (h) => `https://fortnitetracker.com/profile/all/${encodeURIComponent(h)}`,
   },
   battlenet: {
-    abbr: 'BNET',
+    label: 'Battle.net',
     color: '#0EA5E9',
     buildUrl: (h) =>
       `https://overwatch.blizzard.com/en-us/search/?q=${encodeURIComponent(h)}`,
   },
   xbox: {
-    abbr: 'XBOX',
-    color: '#22C55E',
+    label: 'Xbox',
+    color: '#30D158',
     buildUrl: (h) => `https://www.xbox.com/play/user/${encodeURIComponent(h)}`,
   },
   playstation: {
-    abbr: 'PSN',
+    label: 'PSN',
     color: '#3B82F6',
     buildUrl: (h) => `https://psnprofiles.com/${encodeURIComponent(h)}`,
   },
   discord: {
-    abbr: 'DISCORD',
+    label: 'Discord',
     color: '#5865F2',
     buildUrl: () => null,
   },
 };
 
 function countryCodeToFlag(code?: string | null): string {
-  if (!code || code.length !== 2) return '🇲🇽';
+  if (!code || code.length !== 2) return 'MX';
   const upper = code.toUpperCase();
   return String.fromCodePoint(...[...upper].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
 }
@@ -240,35 +237,35 @@ export function ProfileScreen() {
   const bannerUri = profile?.cover_banner_image_address || draft.bannerUri;
 
   const badgeKey: ProfileStatusBadge = draft.profileBadge || 'developer';
-  const badgeStyle = useMemo(() => {
+  const badgeConfig = useMemo(() => {
     switch (badgeKey) {
       case 'developer':
         return {
-          label: `⚡ ${t('profile.badgeDeveloper')}`,
-          bg: 'rgba(255, 90, 54, 0.18)',
-          border: '#FF5A36',
-          fg: '#FF8F78',
+          label: t('profile.badgeDeveloper'),
+          bg: theme.accent,
+          fg: '#000000',
+          icon: { ios: 'checkmark.seal.fill', android: 'verified', web: 'verified' } as const,
         };
       case 'pro_player':
         return {
-          label: `✓ ${t('profile.badgeProPlayer')}`,
-          bg: theme.proSoft,
-          border: theme.pro,
-          fg: theme.pro,
+          label: t('profile.badgeProPlayer'),
+          bg: theme.text,
+          fg: '#000000',
+          icon: { ios: 'checkmark.seal.fill', android: 'verified', web: 'verified' } as const,
         };
       case 'pro_member':
         return {
-          label: `★ ${t('profile.badgeProMember')}`,
-          bg: theme.proSoft,
-          border: theme.proBorder,
-          fg: theme.pro,
+          label: t('profile.badgeProMember'),
+          bg: theme.pro,
+          fg: '#000000',
+          icon: { ios: 'star.fill', android: 'star', web: 'star' } as const,
         };
       default:
         return {
           label: t('profile.badgeCompetitive'),
           bg: theme.backgroundElevated,
-          border: theme.border,
-          fg: theme.textSecondary,
+          fg: theme.text,
+          icon: { ios: 'shield.fill', android: 'shield', web: 'shield' } as const,
         };
     }
   }, [badgeKey, theme, t]);
@@ -292,7 +289,6 @@ export function ProfileScreen() {
       .filter((g): g is NonNullable<typeof g> => Boolean(g));
   }, [games, onboardingState.favoriteGameSlugs]);
 
-  // Unified Player Stats (from linked accounts + scrimmage stats)
   const avgKd = useMemo(() => {
     const statAccounts = linkedAccounts.filter((a) => a.platform !== 'discord');
     if (statAccounts.length > 0) {
@@ -351,7 +347,7 @@ export function ProfileScreen() {
   }
 
   async function handleShareCard() {
-    const msg = `🎮 ${nickname} (${realName}) ${countryCodeToFlag(countryCode)} · ${badgeStyle.label}\nJuego principal: ${primaryGame.full_name} · Equipo: ${myTeam?.teamName ?? 'Free Agent'}\nK/D ${avgKd} · Win Rate ${avgWinRate} · Mira mi setup y stats en GamingHub`;
+    const msg = `${nickname} (${realName}) ${countryCodeToFlag(countryCode)} · ${badgeConfig.label}\n${primaryGame.full_name} · ${myTeam?.teamName ?? 'Free Agent'}\nK/D ${avgKd} · WR ${avgWinRate} · GamingHub`;
     await Share.share({ message: msg }).catch(() => {});
   }
 
@@ -364,16 +360,30 @@ export function ProfileScreen() {
     Haptics.selectionAsync().catch(() => {});
   }
 
-  const unlockedBadges = [
-    badgeKey === 'developer' ? '⚡ Fundador / Dev' : '🎮 Competidor',
-    `🔥 Racha ${coachProgress?.streakDays ?? 3}d`,
-    '✓ 100% Confiable',
-    activeSetup ? '🎯 Creador de Setups' : null,
-    linkedAccounts.length > 0 ? `🔗 ${linkedAccounts.length} Cuentas` : null,
-  ].filter((x): x is string => Boolean(x));
+  const statItems = [
+    { label: 'K/D', value: avgKd, tone: 'neutral' as const },
+    { label: 'Win Rate', value: avgWinRate, tone: 'accent' as const },
+    { label: 'Confiable', value: '100%', tone: 'success' as const },
+    { label: 'Racha', value: `${coachProgress?.streakDays ?? 3}d`, tone: 'neutral' as const },
+  ];
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
+      {visitorPreview ? (
+        <Pressable
+          onPress={() => setVisitorPreview(false)}
+          style={[styles.previewBanner, { backgroundColor: theme.backgroundElevated, borderBottomColor: theme.separator }]}>
+          <AppIcon
+            name={{ ios: 'eye.fill', android: 'visibility', web: 'visibility' }}
+            size={14}
+            color={theme.accent}
+          />
+          <Text style={[styles.previewBannerText, { color: theme.text }]}>
+            {t('profile.exitPreview')}
+          </Text>
+        </Pressable>
+      ) : null}
+
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         refreshControl={
@@ -383,64 +393,56 @@ export function ProfileScreen() {
               if (accessToken) profileQuery.refetch();
               gamesQuery.refetch();
             }}
-            tintColor={theme.accent}
+            tintColor={theme.text}
           />
         }>
-        {/* A. IMMERSIVE BANNER + FLOATING TOP BAR */}
-        <View style={styles.bannerWrap}>
-          {bannerUri ? (
-            <Image source={{ uri: bannerUri }} style={styles.bannerImg} contentFit="cover" />
-          ) : (
-            <View style={[styles.bannerFallback, { backgroundColor: '#141720' }]}>
-              <View
-                style={[styles.bannerGlow, { backgroundColor: gameAccent, opacity: 0.25 }]}
-              />
-              <View
-                style={[styles.bannerStripe, { backgroundColor: gameAccent, opacity: 0.9 }]}
-              />
-              <Text style={styles.bannerWatermark}>
-                {(myTeam?.teamTag || nickname).toUpperCase().slice(0, 6)}
-              </Text>
-            </View>
-          )}
+        {/* A. FULL-BLEED EDITORIAL ATMOSPHERIC BANNER (Option 3 + Option 1 minimal circular icon controls) */}
+        <Pressable
+          onPress={() => !visitorPreview && handlePickMedia('cover_banner')}
+          style={styles.bannerWrap}>
+          <Image
+            source={bannerUri ? { uri: bannerUri } : DEFAULT_EDITORIAL_BANNER}
+            style={styles.bannerImg}
+            contentFit="cover"
+          />
+          {/* Subtle bottom darken veil into pure OLED #000000 */}
+          <View style={styles.bannerBottomVeil} />
 
-          {/* Top Action Bar over Banner */}
-          <View style={styles.bannerTopActions}>
-            <View style={styles.bannerLeftActions}>
-              <Pressable
-                onPress={() => {
-                  setVisitorPreview((p) => !p);
-                  Haptics.selectionAsync().catch(() => {});
-                }}
-                style={[
-                  styles.glassPill,
-                  visitorPreview && { borderColor: theme.accent, backgroundColor: 'rgba(255,90,54,0.28)' },
-                ]}>
-                <AppIcon
-                  name={{ ios: 'eye.fill', android: 'visibility', web: 'visibility' }}
-                  size={13}
-                  color="#FFFFFF"
-                />
-                <Text style={styles.glassPillText}>
-                  {visitorPreview ? t('profile.exitPreview') : t('profile.visitorPreview')}
-                </Text>
-              </Pressable>
+          {/* Top-right 3 Clean Circular Icon Actions (Zero floating text capsules) */}
+          <View style={styles.bannerTopRight}>
+            <Pressable
+              onPress={() => {
+                setVisitorPreview((p) => !p);
+                Haptics.selectionAsync().catch(() => {});
+              }}
+              accessibilityLabel={t('profile.visitorPreview')}
+              style={[
+                styles.circleActionBtn,
+                visitorPreview && { backgroundColor: theme.accent },
+              ]}>
+              <AppIcon
+                name={{ ios: 'eye.fill', android: 'visibility', web: 'visibility' }}
+                size={18}
+                color={visitorPreview ? '#000000' : '#FFFFFF'}
+              />
+            </Pressable>
 
-              <Pressable onPress={handleShareCard} style={styles.glassPill}>
-                <AppIcon
-                  name={{ ios: 'square.and.arrow.up', android: 'share', web: 'share' }}
-                  size={13}
-                  color="#FFFFFF"
-                />
-                <Text style={styles.glassPillText}>{t('profile.shareCard')}</Text>
-              </Pressable>
-            </View>
+            <Pressable
+              onPress={handleShareCard}
+              accessibilityLabel={t('profile.shareCard')}
+              style={styles.circleActionBtn}>
+              <AppIcon
+                name={{ ios: 'square.and.arrow.up', android: 'share', web: 'share' }}
+                size={18}
+                color="#FFFFFF"
+              />
+            </Pressable>
 
             {!visitorPreview ? (
               <Pressable
                 onPress={() => setSettingsOpen(true)}
-                hitSlop={8}
-                style={styles.settingsGearBtn}>
+                accessibilityLabel={t('profile.settingsModalTitle')}
+                style={styles.circleActionBtn}>
                 <AppIcon
                   name={{ ios: 'gearshape.fill', android: 'settings', web: 'settings' }}
                   size={18}
@@ -449,39 +451,26 @@ export function ProfileScreen() {
               </Pressable>
             ) : null}
           </View>
+        </Pressable>
 
-          {!visitorPreview ? (
-            <Pressable
-              onPress={() => handlePickMedia('cover_banner')}
-              style={styles.bannerEditBtn}>
-              <AppIcon
-                name={{ ios: 'camera.fill', android: 'photo_camera', web: 'photo_camera' }}
-                size={13}
-                color="#FFFFFF"
-              />
-              <Text style={styles.bannerEditText}>{t('profile.cover')}</Text>
-            </Pressable>
-          ) : null}
-        </View>
-
-        {/* B–F. OVERLAPPING AVATAR + PLAYER IDENTITY HEADER */}
-        <View style={styles.identitySection}>
+        {/* B-F, H. CLEAN EDITORIAL IDENTITY BLOCK (Zero Pill Soup, Zero Raw Emojis) */}
+        <View style={styles.identityBlock}>
           <View style={styles.avatarAndBadgeRow}>
             <Pressable
-              disabled={visitorPreview}
               onPress={() => handlePickMedia('avatar')}
-              style={[styles.avatarOuter, { borderColor: theme.background }]}>
+              style={[
+                styles.avatarFrame,
+                { backgroundColor: theme.backgroundCard, borderColor: theme.background },
+              ]}>
               {avatarUri ? (
                 <Image source={{ uri: avatarUri }} style={styles.avatarImg} contentFit="cover" />
               ) : (
-                <View style={[styles.avatarFallback, { backgroundColor: draft.avatarPresetColor || '#FF5A36' }]}>
-                  <Text style={styles.avatarInitials}>
-                    {nickname.slice(0, 2).toUpperCase()}
-                  </Text>
-                </View>
+                <Text style={[styles.avatarInitials, { color: theme.text }]}>
+                  {nickname.slice(0, 2).toUpperCase()}
+                </Text>
               )}
               {!visitorPreview ? (
-                <View style={[styles.avatarCamDot, { backgroundColor: theme.accent }]}>
+                <View style={[styles.avatarCamDot, { backgroundColor: theme.backgroundElevated }]}>
                   <AppIcon
                     name={{ ios: 'camera.fill', android: 'photo_camera', web: 'photo_camera' }}
                     size={11}
@@ -491,74 +480,61 @@ export function ProfileScreen() {
               ) : null}
             </Pressable>
 
-            {/* C. BIG PROMINENT ROLE/STATUS BADGE (e.g. DESARROLLADOR / PRO VERIFICADO) */}
-            <View
-              style={[
-                styles.bigStatusBadge,
-                { backgroundColor: badgeStyle.bg, borderColor: badgeStyle.border },
-              ]}>
-              <Text style={[styles.bigStatusBadgeText, { color: badgeStyle.fg }]}>
-                {badgeStyle.label}
+            {/* C. Prominent Crisp Rectangular Role/Pro Badge */}
+            <View style={[styles.roleBadge, { backgroundColor: badgeConfig.bg }]}>
+              <AppIcon name={badgeConfig.icon} size={14} color={badgeConfig.fg} />
+              <Text style={[styles.roleBadgeText, { color: badgeConfig.fg }]}>
+                {badgeConfig.label}
               </Text>
             </View>
           </View>
 
-          {/* B. NICKNAME + REAL NAME & SURNAME */}
-          <View style={styles.nameBlock}>
-            <View style={styles.nickFlagRow}>
-              <Text style={[styles.nicknameText, { color: theme.text }]}>{nickname}</Text>
-              {/* E. COUNTRY FLAG */}
-              <View
-                style={[
-                  styles.flagChip,
-                  { backgroundColor: theme.backgroundElevated, borderColor: theme.border },
-                ]}>
-                <Text style={styles.flagEmoji}>{countryCodeToFlag(countryCode)}</Text>
-                <Text style={[styles.flagCode, { color: theme.textSecondary }]}>
-                  {countryCode.toUpperCase()}
-                </Text>
-              </View>
-            </View>
+          {/* B. Barlow Condensed 40px Nickname + Real Name & Surname */}
+          <View style={styles.nameBaselineRow}>
+            <Text style={[styles.nicknameHero, { color: theme.text }]} numberOfLines={1}>
+              {nickname}
+            </Text>
             {realName ? (
-              <Text style={[styles.realNameText, { color: theme.textSecondary }]}>{realName}</Text>
+              <Text style={[styles.realNameText, { color: theme.textSecondary }]} numberOfLines={1}>
+                {realName}
+              </Text>
             ) : null}
           </View>
 
-          {/* D. TEAM TAG + F. MAIN COMPETITIVE GAME */}
-          <View style={styles.teamGameRow}>
+          {/* D, E, F. Inline Metadata Line: Flag/Country · Team · Primary Game */}
+          <View style={styles.metaInlineRow}>
+            <Text style={[styles.metaStrong, { color: theme.text }]}>
+              {countryCodeToFlag(countryCode)} {countryCode}
+            </Text>
             {myTeam?.teamName ? (
-              <View
-                style={[
-                  styles.teamChip,
-                  { backgroundColor: theme.backgroundCard, borderColor: theme.border },
-                ]}>
-                <View style={[styles.teamMiniTag, { backgroundColor: theme.accentSoft }]}>
-                  <Text style={[styles.teamMiniTagText, { color: theme.accentBright }]}>
-                    {myTeam.teamTag}
-                  </Text>
-                </View>
-                <Text style={[styles.teamChipName, { color: theme.text }]}>{myTeam.teamName}</Text>
-              </View>
+              <>
+                <Text style={[styles.metaSep, { color: theme.textMuted }]}>·</Text>
+                <Text style={[styles.metaNormal, { color: theme.textSecondary }]}>
+                  [{myTeam.teamTag}] {myTeam.teamName}
+                </Text>
+              </>
             ) : null}
-
-            <GameBadge name={primaryGame.full_name} slug={primaryGame.slug} />
+            <Text style={[styles.metaSep, { color: theme.textMuted }]}>·</Text>
+            <View style={styles.metaGameWrap}>
+              <View style={[styles.metaGameDot, { backgroundColor: gameAccent }]} />
+              <Text style={[styles.metaStrong, { color: theme.text }]}>
+                {primaryGame.full_name}
+              </Text>
+            </View>
           </View>
 
           {draft.bio ? (
-            <Text style={[styles.bioText, { color: theme.textSecondary }]}>{draft.bio}</Text>
+            <Text style={[styles.bioText, { color: theme.text }]}>{draft.bio}</Text>
           ) : null}
 
-          {/* H. SOCIAL LINKS (X, Instagram, Discord, Twitch) */}
-          <View style={styles.socialsRow}>
+          {/* H. Clean Inline Clickable Social Links (Zero Capsule Soup) */}
+          <View style={styles.socialsInlineRow}>
             {socials.x ? (
               <Pressable
                 onPress={() => handleOpenSocial('x', socials.x)}
-                style={[
-                  styles.socialChip,
-                  { backgroundColor: theme.backgroundCard, borderColor: theme.border },
-                ]}>
-                <Text style={[styles.socialIconText, { color: theme.text }]}>𝕏</Text>
-                <Text style={[styles.socialHandle, { color: theme.textSecondary }]}>
+                style={styles.socialLinkBtn}>
+                <Text style={[styles.socialNetLabel, { color: theme.textMuted }]}>X</Text>
+                <Text style={[styles.socialHandleText, { color: theme.text }]}>
                   @{socials.x.replace(/^@/, '')}
                 </Text>
               </Pressable>
@@ -566,12 +542,9 @@ export function ProfileScreen() {
             {socials.instagram ? (
               <Pressable
                 onPress={() => handleOpenSocial('instagram', socials.instagram)}
-                style={[
-                  styles.socialChip,
-                  { backgroundColor: theme.backgroundCard, borderColor: theme.border },
-                ]}>
-                <Text style={[styles.socialIconText, { color: '#EC4899' }]}>IG</Text>
-                <Text style={[styles.socialHandle, { color: theme.textSecondary }]}>
+                style={styles.socialLinkBtn}>
+                <Text style={[styles.socialNetLabel, { color: theme.textMuted }]}>IG</Text>
+                <Text style={[styles.socialHandleText, { color: theme.text }]}>
                   @{socials.instagram.replace(/^@/, '')}
                 </Text>
               </Pressable>
@@ -579,295 +552,221 @@ export function ProfileScreen() {
             {socials.discord ? (
               <Pressable
                 onPress={() => handleOpenSocial('discord', socials.discord)}
-                style={[
-                  styles.socialChip,
-                  {
-                    backgroundColor: 'rgba(88, 101, 242, 0.14)',
-                    borderColor: 'rgba(88, 101, 242, 0.4)',
-                  },
-                ]}>
-                <Text style={[styles.socialIconText, { color: '#8EA1FF' }]}>DSC</Text>
-                <Text style={[styles.socialHandle, { color: '#C5CEFF' }]}>
-                  {copiedSocial === 'discord' ? `✓ ${t('common.copied')}` : socials.discord}
+                style={styles.socialLinkBtn}>
+                <Text style={[styles.socialNetLabel, { color: theme.textMuted }]}>Discord</Text>
+                <Text style={[styles.socialHandleText, { color: theme.text }]}>
+                  {copiedSocial === 'discord' ? t('common.copied') : socials.discord}
                 </Text>
               </Pressable>
             ) : null}
             {socials.twitch ? (
               <Pressable
                 onPress={() => handleOpenSocial('twitch', socials.twitch)}
-                style={[
-                  styles.socialChip,
-                  {
-                    backgroundColor: 'rgba(145, 70, 255, 0.14)',
-                    borderColor: 'rgba(145, 70, 255, 0.4)',
-                  },
-                ]}>
-                <Text style={[styles.socialIconText, { color: '#C084FC' }]}>TTV</Text>
-                <Text style={[styles.socialHandle, { color: '#D8B4FE' }]}>
-                  {socials.twitch}
+                style={styles.socialLinkBtn}>
+                <Text style={[styles.socialNetLabel, { color: theme.textMuted }]}>Twitch</Text>
+                <Text style={[styles.socialHandleText, { color: theme.text }]}>
+                  {socials.twitch.replace(/^@/, '')}
                 </Text>
               </Pressable>
             ) : null}
           </View>
         </View>
 
-        <View style={styles.bodyStack}>
-          {/* G. CLICKABLE CONNECTED GAMING ACCOUNTS (opens real platform profile!) */}
-          <AthetiksCard style={styles.card}>
-            <View style={styles.rowBetween}>
-              <Text style={[styles.cardTitle, { color: theme.text }]}>
-                {t('profile.connectedAccounts')}
-              </Text>
-              {!visitorPreview ? (
-                <Pressable onPress={() => setSettingsOpen(true)}>
-                  <Text style={[styles.linkAction, { color: theme.accentBright }]}>
-                    + {t('scrims.connectAccount')}
-                  </Text>
-                </Pressable>
-              ) : null}
-            </View>
+        {/* 3. HORIZONTAL DIVIDER-SEPARATED STAT STRIP (Option 1 OLED + Option 3 Barlow Condensed) */}
+        <StatStrip items={statItems} />
 
-            {linkedAccounts.length === 0 ? (
-              <Pressable
-                onPress={() => !visitorPreview && setSettingsOpen(true)}
-                style={[
-                  styles.emptyConnectBar,
-                  { backgroundColor: theme.backgroundElevated, borderColor: theme.border },
-                ]}>
-                <Text style={[styles.emptyConnectText, { color: theme.textSecondary }]}>
-                  {t('profile.connectAccountsCta')}
-                </Text>
-                <AppIcon
-                  name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
-                  size={14}
-                  color={theme.accentBright}
-                />
-              </Pressable>
-            ) : (
-              <View style={styles.accountsList}>
-                {linkedAccounts.map((acc) => {
-                  const meta = PLATFORM_META[acc.platform];
-                  return (
-                    <Pressable
-                      key={acc.platform}
-                      onPress={() => handleOpenAccountProfile(acc)}
-                      style={[
-                        styles.accountRow,
-                        { backgroundColor: theme.backgroundElevated, borderColor: theme.border },
-                      ]}>
-                      <View
-                        style={[
-                          styles.platPill,
-                          { backgroundColor: `${meta.color}22`, borderColor: `${meta.color}66` },
-                        ]}>
-                        <Text style={[styles.platPillText, { color: meta.color }]}>
-                          {meta.abbr}
-                        </Text>
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.accountHandle, { color: theme.text }]}>
-                          {acc.handle}
-                        </Text>
-                        <Text style={[styles.accountMeta, { color: theme.textMuted }]}>
-                          {acc.rank_label} · K/D {acc.kd_ratio.toFixed(2)} · WR {acc.win_rate_pct}%
-                        </Text>
-                      </View>
-                      <AppIcon
-                        name={{ ios: 'arrow.up.right', android: 'open_in_new', web: 'open_in_new' }}
-                        size={14}
-                        color={theme.accentBright}
-                      />
-                    </Pressable>
-                  );
-                })}
-              </View>
-            )}
-          </AthetiksCard>
-
-          {/* 3. PLAYER STATS */}
-          <View style={styles.statsSection}>
-            <Text style={[styles.sectionEyebrow, { color: theme.textSecondary }]}>
-              {t('profile.statsTitle')}
+        {/* ACTIVE SETUP EDGE-TO-EDGE ROW */}
+        <Pressable
+          onPress={() => router.push('/settings-hub')}
+          style={({ pressed }) => [
+            styles.edgeRow,
+            { borderBottomColor: theme.separator },
+            pressed && { backgroundColor: theme.backgroundElement },
+          ]}>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={[styles.edgeLabel, { color: theme.textSecondary }]}>
+              {t('profile.activeSetupTitle')}
             </Text>
-            <View style={styles.kpiRow}>
-              <MetricTile label="K/D" value={avgKd} tone="accent" />
-              <MetricTile label="Win Rate" value={avgWinRate} tone="success" />
-            </View>
-            <View style={styles.kpiRow}>
-              <MetricTile label="Confiable" value="100%" />
-              <MetricTile
-                label="Racha"
-                value={`🔥 ${coachProgress?.streakDays ?? 3}d`}
-                tone="pro"
-              />
-            </View>
+            <Text style={[styles.edgeValue, { color: theme.text }]} numberOfLines={2}>
+              {activeSetup
+                ? `${activeSetup.preset_title} · ${activeSetup.mouse_dots_per_inch ?? '—'} DPI · eDPI ${activeSetup.effective_dots_per_inch ?? '—'}`
+                : t('profile.noSetupHint')}
+            </Text>
+          </View>
+          <AppIcon
+            name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+            size={16}
+            color={theme.textMuted}
+          />
+        </Pressable>
+
+        {/* G. CONNECTED GAMING ACCOUNTS (Edge-to-Edge Hairline List, opens real profiles) */}
+        <View style={[styles.sectionBlock, { borderBottomColor: theme.separator }]}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={[styles.edgeLabel, { color: theme.textSecondary }]}>
+              {t('profile.connectedAccounts')}
+            </Text>
+            {!visitorPreview ? (
+              <Pressable onPress={() => setSettingsOpen(true)} hitSlop={8}>
+                <Text style={[styles.inlineActionText, { color: theme.accentBright }]}>
+                  + {t('scrims.connectAccount')}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
 
-          {/* ACTIVE SETUP SPOTLIGHT (connects Pestaña 2!) */}
-          <AthetiksCard style={styles.card}>
-            <View style={styles.rowBetween}>
-              <Text style={[styles.cardTitle, { color: theme.text }]}>
-                {t('profile.activeSetupTitle')}
-              </Text>
-              <Pressable onPress={() => router.push('/settings-hub')}>
-                <Text style={[styles.linkAction, { color: theme.accentBright }]}>Setups ›</Text>
-              </Pressable>
-            </View>
-            {activeSetup ? (
-              <View
-                style={[
-                  styles.setupSpotlightBox,
-                  { backgroundColor: theme.backgroundElevated, borderColor: theme.border },
-                ]}>
-                <Text style={[styles.accountHandle, { color: theme.text }]}>
-                  {activeSetup.preset_title}
-                </Text>
-                <Text style={[styles.accountMeta, { color: theme.accentBright }]}>
-                  DPI {activeSetup.mouse_dots_per_inch ?? '—'} · eDPI{' '}
-                  {activeSetup.effective_dots_per_inch ?? '—'} ·{' '}
-                  {activeSetup.game?.full_name ?? primaryGame.full_name}
-                </Text>
-                {activeSetup.peripherals_configuration?.mouse ||
-                activeSetup.peripherals_configuration?.keyboard ? (
-                  <Text style={[styles.accountMeta, { color: theme.textMuted }]}>
-                    {[
-                      activeSetup.peripherals_configuration?.mouse,
-                      activeSetup.peripherals_configuration?.keyboard,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </Text>
-                ) : null}
-              </View>
-            ) : (
-              <Text style={[styles.accountMeta, { color: theme.textMuted }]}>
-                {t('profile.noSetupHint')}
-              </Text>
-            )}
-          </AthetiksCard>
-
-          {/* 4. FAVORITE GAMES */}
-          <AthetiksCard style={styles.card}>
-            <View style={styles.rowBetween}>
-              <Text style={[styles.cardTitle, { color: theme.text }]}>
-                {t('profile.favoriteGamesTitle')} ({favoriteGamesList.length})
-              </Text>
-              {!visitorPreview ? (
-                <Pressable onPress={() => setFavGamesOpen(true)}>
-                  <Text style={[styles.linkAction, { color: theme.accentBright }]}>
-                    {t('profile.editGames')}
-                  </Text>
-                </Pressable>
-              ) : null}
-            </View>
-            <View style={styles.wrapRow}>
-              {favoriteGamesList.map((g) => (
-                <GameBadge key={g.slug} name={g.full_name} slug={g.slug} />
-              ))}
-            </View>
-          </AthetiksCard>
-
-          {/* 5. BADGES SHOWCASE */}
-          <AthetiksCard style={styles.card}>
-            <Text style={[styles.cardTitle, { color: theme.text }]}>
-              {t('profile.badgesTitle')}
-            </Text>
-            <View style={styles.wrapRow}>
-              {unlockedBadges.map((b) => (
-                <View
-                  key={b}
-                  style={[
-                    styles.achievementPill,
-                    { backgroundColor: theme.backgroundElevated, borderColor: theme.border },
-                  ]}>
-                  <Text style={[styles.achievementText, { color: theme.textSecondary }]}>{b}</Text>
-                </View>
-              ))}
-            </View>
-          </AthetiksCard>
-
-          {/* 2. SINGLE CONSOLIDATED APP SETTINGS & LEGAL ENTRY */}
-          {!visitorPreview ? (
+          {linkedAccounts.length === 0 ? (
             <Pressable
-              onPress={() => setSettingsOpen(true)}
-              style={[
-                styles.settingsEntryCard,
-                { backgroundColor: theme.backgroundCard, borderColor: theme.border },
+              onPress={() => !visitorPreview && setSettingsOpen(true)}
+              style={({ pressed }) => [
+                styles.accountHairlineRow,
+                { borderTopColor: theme.separator },
+                pressed && { backgroundColor: theme.backgroundElement },
               ]}>
-              <View style={[styles.gearIconWrap, { backgroundColor: theme.backgroundElevated }]}>
-                <AppIcon
-                  name={{ ios: 'gearshape.fill', android: 'settings', web: 'settings' }}
-                  size={17}
-                  color={theme.accentBright}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.accountHandle, { color: theme.text }]}>
-                  {t('profile.openAppSettings')}
-                </Text>
-                <Text style={[styles.accountMeta, { color: theme.textMuted }]}>
-                  Editar perfil · Idioma · Cuentas · Pro · Privacidad
-                </Text>
-              </View>
+              <Text style={[styles.edgeMutedValue, { color: theme.textSecondary }]}>
+                {t('profile.connectAccountsCta')}
+              </Text>
               <AppIcon
                 name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
-                size={15}
+                size={16}
                 color={theme.textMuted}
               />
             </Pressable>
-          ) : null}
+          ) : (
+            linkedAccounts.map((acc) => {
+              const meta = PLATFORM_META[acc.platform];
+              return (
+                <Pressable
+                  key={acc.platform}
+                  onPress={() => handleOpenAccountProfile(acc)}
+                  style={({ pressed }) => [
+                    styles.accountHairlineRow,
+                    { borderTopColor: theme.separator },
+                    pressed && { backgroundColor: theme.backgroundElement },
+                  ]}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={styles.accountNameLine}>
+                      <View style={[styles.platformDot, { backgroundColor: meta.color }]} />
+                      <Text style={[styles.accountPlatformName, { color: theme.text }]}>
+                        {meta.label}
+                      </Text>
+                      <Text style={[styles.accountHandleMono, { color: theme.textSecondary }]}>
+                        {acc.handle}
+                      </Text>
+                    </View>
+                    <Text style={[styles.accountSubMeta, { color: theme.textMuted }]}>
+                      {acc.rank_label} · K/D {acc.kd_ratio.toFixed(2)} · WR {acc.win_rate_pct}%
+                    </Text>
+                  </View>
+                  <AppIcon
+                    name={{ ios: 'arrow.up.right', android: 'open_in_new', web: 'open_in_new' }}
+                    size={16}
+                    color={theme.textSecondary}
+                  />
+                </Pressable>
+              );
+            })
+          )}
         </View>
+
+        {/* 4. FAVORITE GAMES EDGE-TO-EDGE ROW */}
+        <Pressable
+          onPress={() => !visitorPreview && setFavGamesOpen(true)}
+          style={({ pressed }) => [
+            styles.edgeRow,
+            { borderBottomColor: theme.separator },
+            pressed && { backgroundColor: theme.backgroundElement },
+          ]}>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={[styles.edgeLabel, { color: theme.textSecondary }]}>
+              {t('profile.favoriteGamesTitle')} ({favoriteGamesList.length})
+            </Text>
+            <Text style={[styles.edgeValue, { color: theme.text }]} numberOfLines={2}>
+              {favoriteGamesList.map((g) => g.full_name).join('  ·  ')}
+            </Text>
+          </View>
+          {!visitorPreview ? (
+            <Text style={[styles.inlineActionText, { color: theme.textSecondary }]}>
+              {t('profile.editGames')}
+            </Text>
+          ) : null}
+        </Pressable>
+
+        {/* 2. SINGLE CONSOLIDATED APP SETTINGS & LEGAL ROW */}
+        {!visitorPreview ? (
+          <Pressable
+            onPress={() => setSettingsOpen(true)}
+            style={({ pressed }) => [
+              styles.edgeRow,
+              { borderBottomColor: theme.separator },
+              pressed && { backgroundColor: theme.backgroundElement },
+            ]}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[styles.settingsRowTitle, { color: theme.text }]}>
+                {t('profile.openAppSettings')}
+              </Text>
+              <Text style={[styles.settingsRowSub, { color: theme.textMuted }]}>
+                {`${t('profile.languageTitle')} · ${t('profile.connectedAccounts')} · Pro · ${t('profile.privacy')}`}
+              </Text>
+            </View>
+            <AppIcon
+              name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+              size={16}
+              color={theme.textMuted}
+            />
+          </Pressable>
+        ) : null}
       </ScrollView>
 
-      {/* Consolidated App Settings & Legal Modal */}
+      {/* Consolidated App Settings + Account + Legal Modal */}
       <AppSettingsModal
         visible={settingsOpen}
         games={games}
         isPro={isPro}
         onClose={() => setSettingsOpen(false)}
-        onOpenPaywall={() => setPaywallOpen(true)}
+        onOpenPaywall={() => {
+          setSettingsOpen(false);
+          setPaywallOpen(true);
+        }}
         onDeleteAccount={confirmDeleteAccount}
         deletingAccount={deleteAccountMutation.isPending}
       />
 
-      {/* Favorite Games Editor Modal */}
+      {/* Favorite Games Quick Editor Modal */}
       <Modal
         visible={favGamesOpen}
         animationType="slide"
-        presentationStyle="pageSheet"
         onRequestClose={() => setFavGamesOpen(false)}>
         <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
           <ScrollView contentContainerStyle={styles.favModalContent}>
-            <View style={styles.rowBetween}>
+            <View style={styles.favModalTop}>
               <Text style={[styles.modalTitle, { color: theme.text }]}>
                 {t('profile.favoriteGamesTitle')}
               </Text>
               <Pressable onPress={() => setFavGamesOpen(false)}>
-                <Text style={[styles.linkAction, { color: theme.accentBright }]}>
-                  {t('common.save')}
+                <Text style={[styles.inlineActionText, { color: theme.accentBright }]}>
+                  {t('common.cancel')}
                 </Text>
               </Pressable>
             </View>
             <View style={styles.wrapRow}>
               {games.map((g) => {
-                const selected = (onboardingState.favoriteGameSlugs ?? []).includes(g.slug);
+                const selected = onboardingState.favoriteGameSlugs.includes(g.slug);
                 return (
                   <Pressable
                     key={g.id}
                     onPress={() => handleToggleFavGame(g.slug)}
                     style={[
-                      styles.favSelectPill,
+                      styles.favSelectBtn,
                       {
-                        backgroundColor: selected ? theme.accent : theme.backgroundCard,
-                        borderColor: selected ? theme.accent : theme.border,
+                        backgroundColor: selected ? theme.text : theme.backgroundCard,
                       },
                     ]}>
                     <Text
                       style={[
                         styles.favSelectText,
-                        { color: selected ? theme.accentContrast : theme.textSecondary },
+                        { color: selected ? '#000000' : theme.textSecondary },
                       ]}>
-                      {selected ? '✓ ' : ''}
                       {g.full_name}
                     </Text>
                   </Pressable>
@@ -903,270 +802,237 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   scrollContent: { paddingBottom: 112 },
 
+  previewBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+  },
+  previewBannerText: { fontSize: 12, fontWeight: '700' },
+
   bannerWrap: {
-    height: 148,
+    width: '100%',
+    height: 168,
     position: 'relative',
+    backgroundColor: '#0A0B0E',
     overflow: 'hidden',
   },
-  bannerImg: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
-  bannerFallback: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
-  bannerGlow: {
+  bannerImg: { width: '100%', height: '100%' },
+  bannerBottomVeil: {
     position: 'absolute',
-    top: -40,
-    right: -20,
-    width: 260,
-    height: 220,
-    borderRadius: 130,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 76,
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
   },
-  bannerStripe: { position: 'absolute', bottom: 0, left: 0, right: 0, height: 3 },
-  bannerWatermark: {
+  bannerTopRight: {
     position: 'absolute',
-    right: 16,
-    bottom: 10,
-    fontFamily: DisplayFont.bold,
-    fontSize: 58,
-    fontWeight: '900',
-    color: 'rgba(255,255,255,0.06)',
-    letterSpacing: 4,
-  },
-  bannerTopActions: {
+    top: 12,
+    right: Spacing.three,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: Spacing.three,
-    paddingTop: Spacing.two,
+    gap: 8,
   },
-  bannerLeftActions: { flexDirection: 'row', gap: 7 },
-  glassPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(12, 14, 19, 0.72)',
-    borderColor: 'rgba(255,255,255,0.18)',
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: Radius.pill,
-  },
-  glassPillText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
-  settingsGearBtn: {
+  circleActionBtn: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(12, 14, 19, 0.76)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: 'rgba(0, 0, 0, 0.62)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bannerEditBtn: {
-    position: 'absolute',
-    right: 12,
-    bottom: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(12, 14, 19, 0.76)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: Radius.pill,
-  },
-  bannerEditText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
 
-  identitySection: {
+  identityBlock: {
     paddingHorizontal: Spacing.three,
-    marginTop: -40,
-    gap: 9,
-    marginBottom: Spacing.three,
+    paddingBottom: 18,
+    gap: 8,
   },
   avatarAndBadgeRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    gap: 10,
+    marginTop: -38,
+    marginBottom: 4,
   },
-  avatarOuter: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
+  avatarFrame: {
+    width: 78,
+    height: 78,
+    borderRadius: Radius.md,
     borderWidth: 4,
-    position: 'relative',
-  },
-  avatarImg: { width: '100%', height: '100%', borderRadius: 40 },
-  avatarFallback: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 40,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
+  },
+  avatarImg: {
+    width: 70,
+    height: 70,
+    borderRadius: Radius.xs,
   },
   avatarInitials: {
     fontFamily: DisplayFont.bold,
-    fontSize: 28,
-    fontWeight: '900',
-    color: '#FFFFFF',
+    fontSize: 32,
   },
   avatarCamDot: {
     position: 'absolute',
-    right: -2,
-    bottom: -2,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    right: -4,
+    bottom: -4,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  bigStatusBadge: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: Radius.pill,
-    borderWidth: 1.5,
-    marginBottom: 4,
-  },
-  bigStatusBadgeText: {
-    fontSize: 12,
-    fontWeight: '900',
-    letterSpacing: 0.9,
-  },
 
-  nameBlock: { gap: 2 },
-  nickFlagRow: { flexDirection: 'row', alignItems: 'center', gap: 9, flexWrap: 'wrap' },
-  nicknameText: {
-    fontFamily: DisplayFont.bold,
-    fontSize: 28,
-    fontWeight: '900',
-    letterSpacing: -0.5,
-  },
-  flagChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-  },
-  flagEmoji: { fontSize: 14 },
-  flagCode: { fontSize: 11, fontWeight: '800' },
-  realNameText: { fontSize: 15, fontWeight: '600' },
-
-  teamGameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  teamChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-  },
-  teamMiniTag: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: Radius.sm },
-  teamMiniTagText: { fontSize: 10, fontWeight: '900' },
-  teamChipName: { fontSize: 12, fontWeight: '700', paddingRight: 4 },
-  bioText: { fontSize: 13, lineHeight: 19 },
-
-  socialsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 2 },
-  socialChip: {
+  roleBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
+    paddingVertical: 5,
+    borderRadius: Radius.xs,
   },
-  socialIconText: { fontSize: 11, fontWeight: '900' },
-  socialHandle: { fontSize: 11, fontWeight: '700' },
-
-  bodyStack: { paddingHorizontal: Spacing.three, gap: Spacing.three },
-  card: { padding: Spacing.three, gap: 10 },
-  rowBetween: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  cardTitle: { fontSize: 15, fontWeight: '800' },
-  linkAction: { fontSize: 12, fontWeight: '800' },
-  sectionEyebrow: {
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: 0.5,
+  roleBadgeText: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 13,
+    letterSpacing: 0.7,
     textTransform: 'uppercase',
   },
 
-  emptyConnectBar: {
+  nameBaselineRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 10,
+    flexWrap: 'wrap',
+  },
+  nicknameHero: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 40,
+    lineHeight: 42,
+    letterSpacing: -0.4,
+    textTransform: 'uppercase',
+  },
+  realNameText: {
+    fontSize: 15,
+    fontWeight: '500',
+  },
+
+  metaInlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  metaStrong: { fontSize: 13, fontWeight: '600' },
+  metaNormal: { fontSize: 13, fontWeight: '500' },
+  metaSep: { fontSize: 13 },
+  metaGameWrap: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  metaGameDot: { width: 6, height: 6, borderRadius: 3 },
+
+  bioText: {
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: 2,
+  },
+
+  socialsInlineRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 16,
+    marginTop: 4,
+  },
+  socialLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  socialNetLabel: { fontSize: 12, fontWeight: '600' },
+  socialHandleText: { fontSize: 13, fontWeight: '600' },
+
+  edgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 12,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-  },
-  emptyConnectText: { fontSize: 12, fontWeight: '600', flex: 1 },
-  accountsList: { gap: 8 },
-  accountRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 10,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-  },
-  platPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    minWidth: 56,
-    alignItems: 'center',
-  },
-  platPillText: { fontSize: 9, fontWeight: '900', letterSpacing: 0.4 },
-  accountHandle: { fontSize: 13, fontWeight: '800' },
-  accountMeta: { fontSize: 11, fontWeight: '600' },
-
-  statsSection: { gap: 8 },
-  kpiRow: { flexDirection: 'row', gap: 8 },
-
-  setupSpotlightBox: {
-    padding: 11,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    gap: 3,
-  },
-
-  wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  achievementPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-  },
-  achievementText: { fontSize: 11, fontWeight: '700' },
-
-  settingsEntryCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 15,
+    borderBottomWidth: 1,
     gap: 12,
-    padding: 14,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
   },
-  gearIconWrap: {
-    width: 38,
-    height: 38,
-    borderRadius: Radius.md,
+  edgeLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+  },
+  edgeValue: {
+    fontSize: 14,
+    fontWeight: '500',
+    fontVariant: ['tabular-nums'],
+  },
+  edgeMutedValue: {
+    fontSize: 14,
+    fontWeight: '400',
+  },
+
+  sectionBlock: {
+    borderBottomWidth: 1,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.three,
+    paddingTop: 16,
+    paddingBottom: 10,
   },
+  inlineActionText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  accountHairlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 13,
+    borderTopWidth: 1,
+    gap: 12,
+  },
+  accountNameLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  platformDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  accountPlatformName: { fontSize: 14, fontWeight: '600' },
+  accountHandleMono: { fontSize: 13, fontWeight: '500' },
+  accountSubMeta: { fontSize: 12, paddingLeft: 14, fontVariant: ['tabular-nums'] },
+
+  settingsRowTitle: { fontSize: 15, fontWeight: '500' },
+  settingsRowSub: { fontSize: 12 },
 
   favModalContent: { padding: Spacing.four, gap: Spacing.three, paddingBottom: 48 },
-  modalTitle: { fontFamily: DisplayFont.bold, fontSize: 22, fontWeight: '800' },
-  favSelectPill: {
+  favModalTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  modalTitle: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 28,
+    textTransform: 'uppercase',
+  },
+  wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  favSelectBtn: {
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
+    borderRadius: Radius.sm,
   },
-  favSelectText: { fontSize: 12, fontWeight: '700' },
+  favSelectText: { fontSize: 13, fontWeight: '600' },
 });

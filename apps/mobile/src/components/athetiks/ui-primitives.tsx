@@ -12,7 +12,7 @@ import { DisplayFont, getGameAccentColor, Radius, Spacing } from '@/constants/th
 import { useTheme } from '@/hooks/use-theme';
 
 /**
- * Arena Broadcast Dark card surface — deep carbon elevation with crisp 1px structural hairline.
+ * OLED Athletic Broadcast surface — flat tonal elevation with ZERO noisy gray perimeter border.
  */
 export function AthetiksCard({
   children,
@@ -29,9 +29,9 @@ export function AthetiksCard({
       style={[
         styles.surface,
         {
-          backgroundColor: theme.backgroundCard,
-          borderColor: highlighted ? theme.accentBorder : theme.border,
-          borderWidth: 1,
+          backgroundColor: highlighted ? theme.backgroundElevated : theme.backgroundCard,
+          borderColor: highlighted ? theme.accentBorder : 'transparent',
+          borderWidth: highlighted ? 1 : 0,
         },
         style,
       ]}>
@@ -41,11 +41,10 @@ export function AthetiksCard({
 }
 
 /**
- * Assertive broadcast header with tight-tracked display title and optional right CTA.
+ * Clean athletic broadcast header — condensed uppercase display title without AI filler subtitles.
  */
 export function SectionHeader({
   title,
-  subtitle,
   rightSlot,
 }: {
   eyebrow?: string;
@@ -56,13 +55,108 @@ export function SectionHeader({
   const theme = useTheme();
   return (
     <View style={styles.headerRow}>
-      <View style={styles.headerTextBlock}>
-        <Text style={[styles.title, { color: theme.text }]}>{title}</Text>
-        {subtitle ? (
-          <Text style={[styles.subtitle, { color: theme.textSecondary }]}>{subtitle}</Text>
-        ) : null}
-      </View>
+      <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
+        {title}
+      </Text>
       {rightSlot}
+    </View>
+  );
+}
+
+/**
+ * Clean underline navigation bar (Apple Sports / FotMob pattern) — replaces bordered segmented boxes.
+ */
+export function UnderlineTabs<T extends string>({
+  items,
+  activeKey,
+  onChange,
+  large = false,
+}: {
+  items: Array<{ key: T; label: string; badge?: number }>;
+  activeKey: T;
+  onChange: (key: T) => void;
+  large?: boolean;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.underlineBar, { borderBottomColor: theme.separator }]}>
+      {items.map((item) => {
+        const active = item.key === activeKey;
+        return (
+          <Pressable
+            key={item.key}
+            onPress={() => onChange(item.key)}
+            style={[
+              styles.underlineTab,
+              {
+                borderBottomColor: active ? theme.text : 'transparent',
+              },
+            ]}>
+            <Text
+              style={[
+                large ? styles.underlineTabLargeText : styles.underlineTabText,
+                { color: active ? theme.text : theme.textSecondary },
+              ]}>
+              {item.label}
+              {item.badge != null && item.badge > 0 ? ` (${item.badge})` : ''}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/**
+ * Horizontal divider-separated KPI strip (Option 1 OLED + Option 3 Barlow Condensed numerals).
+ * Replaces 4 heavy bordered boxes with crisp native broadcast telemetry.
+ */
+export function StatStrip({
+  items,
+}: {
+  items: Array<{
+    label: string;
+    value: string;
+    tone?: 'accent' | 'success' | 'live' | 'pro' | 'neutral';
+  }>;
+}) {
+  const theme = useTheme();
+  return (
+    <View
+      style={[
+        styles.statStrip,
+        {
+          borderTopColor: theme.separator,
+          borderBottomColor: theme.separator,
+        },
+      ]}>
+      {items.map((item, idx) => {
+        const valueColor =
+          item.tone === 'accent'
+            ? theme.accentBright
+            : item.tone === 'success'
+              ? theme.success
+              : item.tone === 'live'
+                ? theme.live
+                : item.tone === 'pro'
+                  ? theme.pro
+                  : theme.text;
+        return (
+          <View
+            key={item.label}
+            style={[
+              styles.statStripCell,
+              idx > 0 && { borderLeftWidth: 1, borderLeftColor: theme.separator },
+            ]}>
+            <Text style={[styles.statStripValue, { color: valueColor }]} numberOfLines={1}>
+              {item.value}
+            </Text>
+            <Text style={[styles.statStripLabel, { color: theme.textSecondary }]} numberOfLines={1}>
+              {item.label}
+            </Text>
+          </View>
+        );
+      })}
     </View>
   );
 }
@@ -80,18 +174,14 @@ export function LiveDot() {
 export function ProBadge({ label = 'PRO' }: { label?: string }) {
   const theme = useTheme();
   return (
-    <View
-      style={[
-        styles.proBadge,
-        { backgroundColor: theme.proSoft, borderColor: theme.proBorder },
-      ]}>
-      <Text style={[styles.proBadgeText, { color: theme.pro }]}>{label}</Text>
+    <View style={[styles.proBadge, { backgroundColor: theme.pro }]}>
+      <Text style={styles.proBadgeText}>{label}</Text>
     </View>
   );
 }
 
 /**
- * Compact semantic game indicator pill with subtle per-game color dot.
+ * Restrained inline game indicator — crisp dot + label, zero bordered capsule clutter.
  */
 export function GameBadge({
   name,
@@ -103,14 +193,7 @@ export function GameBadge({
   const theme = useTheme();
   const gameColor = getGameAccentColor(slug);
   return (
-    <View
-      style={[
-        styles.gameBadge,
-        {
-          backgroundColor: theme.backgroundElevated,
-          borderColor: theme.border,
-        },
-      ]}>
+    <View style={styles.gameBadge}>
       <View style={[styles.gameDot, { backgroundColor: gameColor }]} />
       <Text style={[styles.gameBadgeText, { color: theme.textSecondary }]} numberOfLines={1}>
         {name}
@@ -120,7 +203,7 @@ export function GameBadge({
 }
 
 /**
- * Telemetry KPI cell — tabular numeral on elevated carbon surface with crisp hairline frame.
+ * Flat tonal KPI cell — tabular Barlow Condensed numeral without noisy gray border.
  */
 export function MetricTile({
   label,
@@ -144,16 +227,13 @@ export function MetricTile({
             : theme.text;
 
   return (
-    <View
-      style={[
-        styles.metricTile,
-        {
-          backgroundColor: theme.backgroundCard,
-          borderColor: theme.border,
-        },
-      ]}>
-      <Text style={[styles.metricValue, { color: valueColor }]}>{value}</Text>
-      <Text style={[styles.metricLabel, { color: theme.textMuted }]}>{label}</Text>
+    <View style={[styles.metricTile, { backgroundColor: theme.backgroundCard }]}>
+      <Text style={[styles.metricValue, { color: valueColor }]} numberOfLines={1}>
+        {value}
+      </Text>
+      <Text style={[styles.metricLabel, { color: theme.textSecondary }]} numberOfLines={1}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -182,16 +262,10 @@ export function ActionPill({
     variant === 'primary'
       ? theme.accentContrast
       : variant === 'pro'
-        ? '#0C0E13'
+        ? '#000000'
         : variant === 'danger'
           ? theme.live
           : theme.text;
-  const borderColor =
-    variant === 'secondary'
-      ? theme.border
-      : variant === 'danger'
-        ? 'rgba(239, 68, 68, 0.35)'
-        : 'transparent';
 
   return (
     <Pressable
@@ -201,9 +275,7 @@ export function ActionPill({
         styles.actionPill,
         {
           backgroundColor,
-          borderColor,
-          borderWidth: variant === 'secondary' || variant === 'danger' ? 1 : 0,
-          opacity: disabled ? 0.45 : pressed ? 0.82 : 1,
+          opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
         },
       ]}>
       <Text style={[styles.actionPillText, { color: textColor }]}>{label}</Text>
@@ -215,7 +287,6 @@ const styles = StyleSheet.create({
   surface: {
     padding: Spacing.three,
     borderRadius: Radius.md,
-    borderCurve: 'continuous',
     gap: Spacing.twoHalf,
   },
   headerRow: {
@@ -225,49 +296,84 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     paddingTop: Spacing.one,
   },
-  headerTextBlock: {
-    flex: 1,
-    gap: 3,
-  },
   title: {
     fontFamily: DisplayFont.bold,
-    fontSize: 28,
-    lineHeight: 32,
-    letterSpacing: -0.6,
+    fontSize: 32,
+    lineHeight: 34,
+    letterSpacing: -0.2,
+    textTransform: 'uppercase',
   },
-  subtitle: {
+  underlineBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 22,
+    borderBottomWidth: 1,
+  },
+  underlineTab: {
+    paddingVertical: 10,
+    borderBottomWidth: 2,
+    marginBottom: -1,
+  },
+  underlineTabText: {
     fontSize: 13,
-    lineHeight: 18,
+    fontWeight: '600',
+  },
+  underlineTabLargeText: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 24,
+    letterSpacing: 0.2,
+    textTransform: 'uppercase',
+  },
+  statStrip: {
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+  },
+  statStripCell: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 6,
+    gap: 2,
+  },
+  statStripValue: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 26,
+    lineHeight: 28,
+    fontVariant: ['tabular-nums'],
+  },
+  statStripLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
   },
   divider: {
     height: 1,
     width: '100%',
   },
   liveDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
   proBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
     borderRadius: Radius.xs,
-    borderWidth: 1,
     alignSelf: 'flex-start',
   },
   proBadgeText: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    color: '#000000',
+    fontFamily: DisplayFont.bold,
+    fontSize: 12,
+    letterSpacing: 0.6,
   },
   gameBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: Radius.xs,
-    borderWidth: 1,
     alignSelf: 'flex-start',
   },
   gameDot: {
@@ -285,32 +391,30 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
     borderRadius: Radius.md,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    gap: 3,
+    gap: 2,
   },
   metricValue: {
     fontFamily: DisplayFont.bold,
-    fontSize: 24,
-    letterSpacing: -0.5,
+    fontSize: 26,
+    lineHeight: 28,
     fontVariant: ['tabular-nums'],
   },
   metricLabel: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
-    letterSpacing: 0.2,
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
   },
   actionPill: {
     paddingHorizontal: Spacing.three,
-    paddingVertical: 13,
+    paddingVertical: 12,
     borderRadius: Radius.sm,
-    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
   actionPillText: {
     fontSize: 14,
     fontWeight: '700',
-    letterSpacing: -0.1,
+    letterSpacing: 0.1,
   },
 });

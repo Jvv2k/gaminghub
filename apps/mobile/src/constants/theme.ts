@@ -1,38 +1,39 @@
 import { Platform } from 'react-native';
 
 /**
- * Arena Broadcast Dark Design System (GamingHub)
- * Deep carbon elevation tiers + kinetic vermilion-coral signature accent +
- * semantic per-game badges and crisp tabular telemetry.
+ * OLED Athletic Broadcast Design System (GamingHub — Hybrid Option 1 + Option 3)
+ * Pure OLED black canvas (#000000) + flat tonal surfaces without noisy gray borders +
+ * hairline dividers (#1E2128) + Barlow Condensed athletic display numerals & headers +
+ * surgical live red (#FF3B30) and broadcast orange (#FF5500).
  */
 const ARENA_DARK = {
-  text: '#EAEAF2',
-  textSecondary: '#AAABB1',
-  textMuted: '#74757C',
-  background: '#0C0E13',
-  backgroundLowest: '#08090D',
-  backgroundElement: '#111319',
-  backgroundCard: '#171A20',
-  backgroundElevated: '#1D2026',
-  backgroundSelected: '#23262D',
-  border: '#2E3138',
-  borderStrong: '#3C404A',
-  separator: 'rgba(255, 255, 255, 0.08)',
-  accent: '#FF5A36',
-  accentBright: '#FF8F78',
-  accentSoft: 'rgba(255, 90, 54, 0.16)',
-  accentBorder: 'rgba(255, 90, 54, 0.36)',
+  text: '#FFFFFF',
+  textSecondary: '#8E949E',
+  textMuted: '#5D636F',
+  background: '#000000',
+  backgroundLowest: '#000000',
+  backgroundElement: '#0A0B0E',
+  backgroundCard: '#101216',
+  backgroundElevated: '#171A21',
+  backgroundSelected: '#20242E',
+  border: '#1E2128',
+  borderStrong: '#2C303A',
+  separator: '#1E2128',
+  accent: '#FF5500',
+  accentBright: '#FF7A38',
+  accentSoft: 'rgba(255, 85, 0, 0.14)',
+  accentBorder: 'rgba(255, 85, 0, 0.32)',
   accentContrast: '#FFFFFF',
-  pro: '#F59E0B',
-  proSoft: 'rgba(245, 158, 11, 0.16)',
-  proBorder: 'rgba(245, 158, 11, 0.35)',
-  success: '#10B981',
-  successSoft: 'rgba(16, 185, 129, 0.16)',
-  live: '#EF4444',
-  liveSoft: 'rgba(239, 68, 68, 0.18)',
-  loss: '#F43F5E',
-  lossSoft: 'rgba(244, 63, 94, 0.16)',
-  warning: '#F59E0B',
+  pro: '#F5A623',
+  proSoft: 'rgba(245, 166, 35, 0.14)',
+  proBorder: 'rgba(245, 166, 35, 0.34)',
+  success: '#30D158',
+  successSoft: 'rgba(48, 209, 88, 0.14)',
+  live: '#FF3B30',
+  liveSoft: 'rgba(255, 59, 48, 0.16)',
+  loss: '#FF453A',
+  lossSoft: 'rgba(255, 69, 58, 0.14)',
+  warning: '#FFD60A',
 } as const;
 
 export const Colors = {
@@ -53,9 +54,9 @@ export const GAME_ACCENT_COLORS: Record<string, string> = {
   fortnite: '#A855F7',
   'gears-of-war-e-day': '#DC2626',
   'overwatch-2': '#FB923C',
-  'call-of-duty': '#22C55E',
+  'call-of-duty': '#30D158',
   'apex-legends': '#E11D48',
-  'ea-sports-fc': '#10B981',
+  'ea-sports-fc': '#30D158',
   'halo-infinite': '#06B6D4',
   'street-fighter-6': '#F43F5E',
   'mobile-legends': '#818CF8',
@@ -77,7 +78,7 @@ export const GAME_ACCENT_COLORS: Record<string, string> = {
   'f1-esports': '#DC2626',
   'gran-turismo': '#38BDF8',
   'splatoon-3': '#C084FC',
-  chess: '#10B981',
+  chess: '#30D158',
 };
 
 export function getGameAccentColor(slug?: string | null): string {
@@ -86,11 +87,11 @@ export function getGameAccentColor(slug?: string | null): string {
 }
 
 export const Radius = {
-  xs: 6,
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 20,
+  xs: 4,
+  sm: 6,
+  md: 8,
+  lg: 10,
+  xl: 12,
   pill: 999,
 } as const;
 
@@ -127,9 +128,9 @@ export const Fonts = Platform.select({
 });
 
 export const DisplayFont = {
-  medium: 'SpaceGrotesk_500Medium',
-  semiBold: 'SpaceGrotesk_600SemiBold',
-  bold: 'SpaceGrotesk_700Bold',
+  medium: 'BarlowCondensed_600SemiBold',
+  semiBold: 'BarlowCondensed_700Bold',
+  bold: 'BarlowCondensed_800ExtraBold',
 } as const;
 
 export const MaxContentWidth = 780;

@@ -25,6 +25,7 @@ import {
   HairlineDivider,
   ProBadge,
   SectionHeader,
+  UnderlineTabs,
 } from '@/components/athetiks/ui-primitives';
 import { DisplayFont, getGameAccentColor, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -350,92 +351,64 @@ export function CoachScreen() {
         }>
         <SectionHeader
           title={t('coach.title')}
-          subtitle={t('coach.subtitle')}
           rightSlot={
-            <View
-              style={[
-                styles.streakBadge,
-                { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder },
-              ]}>
-              <Text style={[styles.streakBadgeText, { color: theme.accentBright }]}>
-                🔥 {coachProgress.streakDays}d
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <AppIcon
+                name={{ ios: 'flame.fill', android: 'local_fire_department', web: 'local_fire_department' }}
+                size={16}
+                color={theme.accent}
+              />
+              <Text
+                style={{
+                  fontFamily: DisplayFont.bold,
+                  fontSize: 18,
+                  color: theme.text,
+                  fontVariant: ['tabular-nums'],
+                }}>
+                {coachProgress.streakDays}D
               </Text>
             </View>
           }
         />
 
-        {/* 3-Tab Broadcast Segmented Control: Rutina | Chat Coach | Progreso */}
-        <View
-          style={[
-            styles.segmentBar,
-            { backgroundColor: theme.backgroundElement, borderColor: theme.border },
-          ]}>
-          {(
-            [
-              { key: 'routine', label: t('coach.tabRoutine') },
-              { key: 'chat', label: t('coach.tabChat') },
-              { key: 'progress', label: t('coach.tabProgress') },
-            ] as const
-          ).map((item) => {
-            const active = tab === item.key;
-            return (
-              <Pressable
-                key={item.key}
-                onPress={() => {
-                  setTab(item.key);
-                  Haptics.selectionAsync().catch(() => {});
-                }}
-                style={[
-                  styles.segmentItem,
-                  active && {
-                    backgroundColor: theme.backgroundSelected,
-                    borderColor: theme.accentBorder,
-                    borderWidth: 1,
-                  },
-                ]}>
-                <Text
-                  style={[
-                    styles.segmentLabel,
-                    { color: active ? theme.text : theme.textMuted },
-                  ]}
-                  numberOfLines={1}>
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        {/* 3-Tab OLED Underline Navigation: Rutina | Chat Coach | Progreso */}
+        <UnderlineTabs
+          items={[
+            { key: 'routine', label: t('coach.tabRoutine') },
+            { key: 'chat', label: t('coach.tabChat') },
+            { key: 'progress', label: t('coach.tabProgress') },
+          ]}
+          activeKey={tab}
+          onChange={(next) => {
+            setTab(next);
+            Haptics.selectionAsync().catch(() => {});
+          }}
+        />
 
-        {/* Horizontal Game Selector */}
+        {/* Clean Underline Game Selector (Zero Pill Soup) */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipRow}>
+          style={{ borderBottomWidth: 1, borderBottomColor: theme.separator }}
+          contentContainerStyle={{ gap: 18 }}>
           {sortedGames.slice(0, 10).map((game) => {
             const selected = selectedGameSlug === game.slug;
-            const gameColor = getGameAccentColor(game.slug);
             return (
               <Pressable
                 key={game.id}
                 onPress={() => setSelectedGameSlug(game.slug)}
-                style={[
-                  styles.filterPill,
-                  {
-                    backgroundColor: selected ? theme.accent : theme.backgroundCard,
-                    borderColor: selected ? theme.accent : theme.border,
-                  },
-                ]}>
-                <View
-                  style={[
-                    styles.chipDot,
-                    { backgroundColor: selected ? theme.accentContrast : gameColor },
-                  ]}
-                />
+                style={{
+                  paddingVertical: 9,
+                  borderBottomWidth: 2,
+                  borderBottomColor: selected ? theme.text : 'transparent',
+                  marginBottom: -1,
+                }}>
                 <Text
-                  style={[
-                    styles.filterText,
-                    { color: selected ? theme.accentContrast : theme.textSecondary },
-                  ]}>
+                  style={{
+                    fontSize: 13,
+                    fontWeight: '600',
+                    color: selected ? theme.text : theme.textSecondary,
+                  }}>
                   {game.full_name}
                 </Text>
               </Pressable>
@@ -446,17 +419,17 @@ export function CoachScreen() {
         {/* TAB 1: RUTINA */}
         {tab === 'routine' ? (
           <View style={styles.sectionStack}>
-            {/* Coach Smart Diagnosis Card */}
-            <AthetiksCard highlighted style={styles.card}>
+            {/* Coach Smart Diagnosis Block (Flat Tonal, Zero Emojis) */}
+            <AthetiksCard style={styles.card}>
               <View style={styles.rowBetween}>
                 <Text style={[styles.eyebrow, { color: theme.accentBright }]}>
-                  ✦ {t('coach.diagnosisTitle')}
+                  {t('coach.diagnosisTitle')}
                 </Text>
                 <Pressable
                   onPress={handleCycleRankGoal}
                   style={[
                     styles.rankGoalPill,
-                    { backgroundColor: theme.backgroundElevated, borderColor: theme.border },
+                    { backgroundColor: theme.backgroundElevated, borderWidth: 0 },
                   ]}>
                   <Text style={[styles.rankGoalText, { color: theme.text }]}>
                     {coachProgress.currentRank} → {coachProgress.targetRank}
@@ -470,25 +443,29 @@ export function CoachScreen() {
               </Text>
             </AthetiksCard>
 
-            {/* 3 Quick-Mode Buttons (1-Tap) */}
+            {/* 3 Quick-Mode Buttons (Vector Icons, Zero Raw Emojis, Flat Tonal) */}
             <View style={styles.quickModeRow}>
               {(
                 [
                   {
                     mode: 'warmup_15' as const,
-                    icon: '⚡',
+                    icon: { ios: 'bolt.fill', android: 'bolt', web: 'bolt' } as const,
                     title: t('coach.modeWarmup'),
                     sub: t('coach.modeWarmupSub'),
                   },
                   {
                     mode: 'full_45' as const,
-                    icon: '🎯',
+                    icon: { ios: 'scope', android: 'gps_fixed', web: 'gps_fixed' } as const,
                     title: t('coach.modeFull'),
                     sub: t('coach.modeFullSub'),
                   },
                   {
                     mode: 'anti_tilt_10' as const,
-                    icon: '🧠',
+                    icon: {
+                      ios: 'brain.head.profile',
+                      android: 'psychology',
+                      web: 'psychology',
+                    } as const,
                     title: t('coach.modeAntiTilt'),
                     sub: t('coach.modeAntiTiltSub'),
                   },
@@ -505,15 +482,20 @@ export function CoachScreen() {
                     style={[
                       styles.modeCard,
                       {
-                        backgroundColor: active ? theme.accentSoft : theme.backgroundCard,
-                        borderColor: active ? theme.accent : theme.border,
+                        backgroundColor: active ? theme.backgroundElevated : theme.backgroundCard,
+                        borderColor: active ? theme.text : 'transparent',
+                        borderWidth: active ? 1 : 0,
                       },
                     ]}>
-                    <Text style={styles.modeEmoji}>{m.icon}</Text>
+                    <AppIcon
+                      name={m.icon}
+                      size={20}
+                      color={active ? theme.accent : theme.textSecondary}
+                    />
                     <Text
                       style={[
                         styles.modeTitle,
-                        { color: active ? theme.accentBright : theme.text },
+                        { color: active ? theme.text : theme.textSecondary },
                       ]}
                       numberOfLines={2}>
                       {m.title}

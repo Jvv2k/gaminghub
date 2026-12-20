@@ -1,9 +1,9 @@
 import {
-  SpaceGrotesk_500Medium,
-  SpaceGrotesk_600SemiBold,
-  SpaceGrotesk_700Bold,
+  BarlowCondensed_600SemiBold,
+  BarlowCondensed_700Bold,
+  BarlowCondensed_800ExtraBold,
   useFonts,
-} from '@expo-google-fonts/space-grotesk';
+} from '@expo-google-fonts/barlow-condensed';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -24,9 +24,9 @@ const ArenaNavigationTheme = {
   ...DarkTheme,
   colors: {
     ...DarkTheme.colors,
-    primary: Colors.dark.accent,
+    primary: Colors.dark.text,
     background: Colors.dark.background,
-    card: Colors.dark.backgroundElement,
+    card: Colors.dark.background,
     text: Colors.dark.text,
     border: Colors.dark.border,
     notification: Colors.dark.live,
@@ -35,9 +35,9 @@ const ArenaNavigationTheme = {
 
 export default function RootLayout() {
   useFonts({
-    SpaceGrotesk_500Medium,
-    SpaceGrotesk_600SemiBold,
-    SpaceGrotesk_700Bold,
+    BarlowCondensed_600SemiBold,
+    BarlowCondensed_700Bold,
+    BarlowCondensed_800ExtraBold,
   });
 
   const [queryClient] = useState(

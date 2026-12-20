@@ -24,6 +24,7 @@ import {
   GameBadge,
   MetricTile,
   SectionHeader,
+  UnderlineTabs,
 } from '@/components/athetiks/ui-primitives';
 import { LinkedAccountsCard } from '@/components/scrims/linked-accounts-card';
 import { ScrimRoomModal } from '@/components/scrims/scrim-room-modal';
@@ -384,95 +385,61 @@ export function ScrimmagesScreen() {
           rightSlot={rightAction}
         />
 
-        {/* 3-Tab Segmented Control: Scrims | Busco Equipo | Mis Stats */}
-        <View
-          style={[
-            styles.segmentBar,
-            { backgroundColor: theme.backgroundElement, borderColor: theme.border },
-          ]}>
-          {(
-            [
-              { key: 'scrims', label: t('scrims.tabScrims') },
-              { key: 'lft', label: t('scrims.tabLft') },
-              { key: 'stats', label: t('scrims.tabStats') },
-            ] as const
-          ).map((item) => {
-            const active = mainTab === item.key;
-            return (
-              <Pressable
-                key={item.key}
-                onPress={() => {
-                  setMainTab(item.key);
-                  Haptics.selectionAsync().catch(() => {});
-                }}
-                style={[
-                  styles.segmentItem,
-                  active && {
-                    backgroundColor: theme.backgroundSelected,
-                    borderColor: theme.accentBorder,
-                    borderWidth: 1,
-                  },
-                ]}>
-                <Text
-                  style={[
-                    styles.segmentLabel,
-                    { color: active ? theme.text : theme.textMuted },
-                  ]}
-                  numberOfLines={1}>
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        {/* 3-Tab OLED Underline Navigation: Scrims | Busco Equipo | Mis Stats */}
+        <UnderlineTabs
+          items={[
+            { key: 'scrims', label: t('scrims.tabScrims') },
+            { key: 'lft', label: t('scrims.tabLft') },
+            { key: 'stats', label: t('scrims.tabStats') },
+          ]}
+          activeKey={mainTab}
+          onChange={(next) => {
+            setMainTab(next);
+            Haptics.selectionAsync().catch(() => {});
+          }}
+        />
 
-        {/* Horizontal Game Filter Chips */}
+        {/* Clean Underline Game Filter Bar (Zero Pill Soup) */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipRow}>
+          style={{ borderBottomWidth: 1, borderBottomColor: theme.separator }}
+          contentContainerStyle={{ gap: 18 }}>
           <Pressable
             onPress={() => setSelectedGameSlug(undefined)}
-            style={[
-              styles.filterPill,
-              {
-                backgroundColor: !selectedGameSlug ? theme.accent : theme.backgroundCard,
-                borderColor: !selectedGameSlug ? theme.accent : theme.border,
-              },
-            ]}>
+            style={{
+              paddingVertical: 9,
+              borderBottomWidth: 2,
+              borderBottomColor: !selectedGameSlug ? theme.text : 'transparent',
+              marginBottom: -1,
+            }}>
             <Text
-              style={[
-                styles.filterText,
-                { color: !selectedGameSlug ? theme.accentContrast : theme.textSecondary },
-              ]}>
+              style={{
+                fontSize: 13,
+                fontWeight: '600',
+                color: !selectedGameSlug ? theme.text : theme.textSecondary,
+              }}>
               {t('common.all')}
             </Text>
           </Pressable>
           {sortedGames.map((game) => {
             const selected = selectedGameSlug === game.slug;
-            const gameColor = getGameAccentColor(game.slug);
             return (
               <Pressable
                 key={game.id}
                 onPress={() => setSelectedGameSlug(game.slug)}
-                style={[
-                  styles.filterPill,
-                  {
-                    backgroundColor: selected ? theme.accent : theme.backgroundCard,
-                    borderColor: selected ? theme.accent : theme.border,
-                  },
-                ]}>
-                <View
-                  style={[
-                    styles.chipDot,
-                    { backgroundColor: selected ? theme.accentContrast : gameColor },
-                  ]}
-                />
+                style={{
+                  paddingVertical: 9,
+                  borderBottomWidth: 2,
+                  borderBottomColor: selected ? theme.text : 'transparent',
+                  marginBottom: -1,
+                }}>
                 <Text
-                  style={[
-                    styles.filterText,
-                    { color: selected ? theme.accentContrast : theme.textSecondary },
-                  ]}>
+                  style={{
+                    fontSize: 13,
+                    fontWeight: '600',
+                    color: selected ? theme.text : theme.textSecondary,
+                  }}>
                   {game.full_name}
                 </Text>
               </Pressable>
@@ -1367,7 +1334,7 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: Radius.pill,
+    borderRadius: Radius.sm,
   },
   headerCtaText: { fontSize: 12, fontWeight: '800' },
 

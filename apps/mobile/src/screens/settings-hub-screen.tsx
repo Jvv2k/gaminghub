@@ -29,6 +29,7 @@ import {
   GameBadge,
   ProBadge,
   SectionHeader,
+  UnderlineTabs,
 } from '@/components/athetiks/ui-primitives';
 import { SetupDetailModal } from '@/components/setups/setup-detail-modal';
 import { DisplayFont, getGameAccentColor, Radius, Spacing } from '@/constants/theme';
@@ -465,52 +466,21 @@ export function SettingsHubScreen() {
           }
         />
 
-        {/* 2-Tab Broadcast Segmented Control: Pro | Comunidad */}
-        <View
-          style={[
-            styles.segmentBar,
-            { backgroundColor: theme.backgroundElement, borderColor: theme.border },
-          ]}>
-          {(
-            [
-              { key: 'pro', label: t('settings.tabPro') },
-              { key: 'community', label: t('settings.tabCommunity') },
-            ] as const
-          ).map((item) => {
-            const active = tab === item.key;
-            return (
-              <Pressable
-                key={item.key}
-                onPress={() => {
-                  setTab(item.key);
-                  Haptics.selectionAsync().catch(() => {});
-                }}
-                style={[
-                  styles.segmentItem,
-                  active && {
-                    backgroundColor: theme.backgroundSelected,
-                    borderColor: theme.accentBorder,
-                    borderWidth: 1,
-                  },
-                ]}>
-                <Text
-                  style={[
-                    styles.segmentLabel,
-                    { color: active ? theme.text : theme.textMuted },
-                  ]}>
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        {/* 2-Tab OLED Underline Navigation: Pro | Comunidad */}
+        <UnderlineTabs
+          items={[
+            { key: 'pro', label: t('settings.tabPro') },
+            { key: 'community', label: t('settings.tabCommunity') },
+          ]}
+          activeKey={tab}
+          onChange={(next) => {
+            setTab(next);
+            Haptics.selectionAsync().catch(() => {});
+          }}
+        />
 
-        {/* Instant Search Bar (Player, Team, Mouse, Keyboard) */}
-        <View
-          style={[
-            styles.searchBox,
-            { backgroundColor: theme.backgroundCard, borderColor: theme.border },
-          ]}>
+        {/* Instant Search Bar (Flat Tonal, Zero Noisy Border) */}
+        <View style={[styles.searchBox, { backgroundColor: theme.backgroundCard, borderWidth: 0 }]}>
           <AppIcon
             name={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
             size={16}
@@ -534,53 +504,47 @@ export function SettingsHubScreen() {
           ) : null}
         </View>
 
-        {/* Game Filter Chips (User's Favorites First) */}
+        {/* Clean Underline Game Filter Bar (Zero Pill Soup) */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipRow}>
+          style={{ borderBottomWidth: 1, borderBottomColor: theme.separator }}
+          contentContainerStyle={{ gap: 18 }}>
           <Pressable
             onPress={() => setSelectedGameSlug(undefined)}
-            style={[
-              styles.filterPill,
-              {
-                backgroundColor: !selectedGameSlug ? theme.accent : theme.backgroundCard,
-                borderColor: !selectedGameSlug ? theme.accent : theme.border,
-              },
-            ]}>
+            style={{
+              paddingVertical: 9,
+              borderBottomWidth: 2,
+              borderBottomColor: !selectedGameSlug ? theme.text : 'transparent',
+              marginBottom: -1,
+            }}>
             <Text
-              style={[
-                styles.filterText,
-                { color: !selectedGameSlug ? theme.accentContrast : theme.textSecondary },
-              ]}>
+              style={{
+                fontSize: 13,
+                fontWeight: '600',
+                color: !selectedGameSlug ? theme.text : theme.textSecondary,
+              }}>
               {t('common.all')}
             </Text>
           </Pressable>
           {sortedGames.map((game) => {
             const selected = selectedGameSlug === game.slug;
-            const gameColor = getGameAccentColor(game.slug);
             return (
               <Pressable
                 key={game.id}
                 onPress={() => setSelectedGameSlug(game.slug)}
-                style={[
-                  styles.filterPill,
-                  {
-                    backgroundColor: selected ? theme.accent : theme.backgroundCard,
-                    borderColor: selected ? theme.accent : theme.border,
-                  },
-                ]}>
-                <View
-                  style={[
-                    styles.chipDot,
-                    { backgroundColor: selected ? theme.accentContrast : gameColor },
-                  ]}
-                />
+                style={{
+                  paddingVertical: 9,
+                  borderBottomWidth: 2,
+                  borderBottomColor: selected ? theme.text : 'transparent',
+                  marginBottom: -1,
+                }}>
                 <Text
-                  style={[
-                    styles.filterText,
-                    { color: selected ? theme.accentContrast : theme.textSecondary },
-                  ]}>
+                  style={{
+                    fontSize: 13,
+                    fontWeight: '600',
+                    color: selected ? theme.text : theme.textSecondary,
+                  }}>
                   {game.full_name}
                 </Text>
               </Pressable>
@@ -1309,7 +1273,7 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 13,
     paddingVertical: 8,
-    borderRadius: Radius.pill,
+    borderRadius: Radius.sm,
   },
   createHeaderBtnText: { fontSize: 12, fontWeight: '800' },
 
