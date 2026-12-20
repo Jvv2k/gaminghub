@@ -48,6 +48,28 @@ describe('hybrid esports match providers, push tokens, and home widget snapshots
     expect(snapshot.featured_match?.match_id).toBe('match-live');
     expect(snapshot.featured_match?.home_team_tag).toBe('SEN');
     expect(snapshot.upcoming_count).toBe(1);
+    expect(snapshot.upcoming_matches?.length).toBe(1);
+  });
+
+  it('populates Battle Royale Top 3 and game counter in Home Screen Widget snapshot for Fortnite', () => {
+    const snapshot = buildWidgetMatchSnapshot([
+      {
+        id: 'match-fn-live',
+        match_status: 'live',
+        home_roster_score: 0,
+        away_roster_score: 0,
+        best_of_maps_count: 6,
+        scheduled_start_timestamp: '2026-12-13T18:00:00Z',
+        game: { slug: 'fortnite', full_name: 'Fortnite' },
+        tournament: { tournament_name: 'FNCS Global Championship' },
+        home_roster: { organization: { short_tag: 'FLCN', full_name: 'Team Falcons' } },
+        away_roster: { organization: { short_tag: 'DIG', full_name: 'Dignitas' } },
+      },
+    ]);
+
+    expect(snapshot.featured_match?.match_format_kind).toBe('battle_royale');
+    expect(snapshot.featured_match?.battle_royale_lobby?.current_game_number).toBe(5);
+    expect(snapshot.featured_match?.battle_royale_lobby?.top_3).toHaveLength(3);
   });
 
   it('validates Expo push tokens accurately', () => {

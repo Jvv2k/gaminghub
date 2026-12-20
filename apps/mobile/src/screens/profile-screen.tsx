@@ -23,6 +23,7 @@ import { AppIcon } from '@/components/athetiks/app-icon';
 import { ProPaywallModal } from '@/components/athetiks/pro-paywall-modal';
 import { ActionPill, StatStrip } from '@/components/athetiks/ui-primitives';
 import { AppSettingsModal } from '@/components/profile/app-settings-modal';
+import { WidgetsAndNotificationsModal } from '@/components/profile/widgets-notifications-modal';
 import { DisplayFont, getGameAccentColor, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/providers/auth-provider';
@@ -109,6 +110,7 @@ export function ProfileScreen() {
 
   const [visitorPreview, setVisitorPreview] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [widgetsModalOpen, setWidgetsModalOpen] = useState(false);
   const [favGamesOpen, setFavGamesOpen] = useState(false);
   const [paywallOpen, setPaywallOpen] = useState(false);
   const [copiedSocial, setCopiedSocial] = useState<string | null>(null);
@@ -692,6 +694,31 @@ export function ProfileScreen() {
           ) : null}
         </Pressable>
 
+        {/* WIDGETS & MATCH NOTIFICATIONS HUB ROW */}
+        {!visitorPreview ? (
+          <Pressable
+            onPress={() => setWidgetsModalOpen(true)}
+            style={({ pressed }) => [
+              styles.edgeRow,
+              { borderBottomColor: theme.separator },
+              pressed && { backgroundColor: theme.backgroundElement },
+            ]}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[styles.settingsRowTitle, { color: theme.text }]}>
+                Widgets y Notificaciones
+              </Text>
+              <Text style={[styles.settingsRowSub, { color: theme.textMuted }]}>
+                {`Widget ${onboardingState.notificationPrefs.widgetSize} · ${onboardingState.notificationPrefs.antiSpoilerMode ? 'Anti-Spoiler activo' : 'Alertas en vivo activas'}`}
+              </Text>
+            </View>
+            <AppIcon
+              name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+              size={16}
+              color={theme.textMuted}
+            />
+          </Pressable>
+        ) : null}
+
         {/* 2. SINGLE CONSOLIDATED APP SETTINGS & LEGAL ROW */}
         {!visitorPreview ? (
           <Pressable
@@ -730,6 +757,12 @@ export function ProfileScreen() {
         }}
         onDeleteAccount={confirmDeleteAccount}
         deletingAccount={deleteAccountMutation.isPending}
+      />
+
+      {/* Widgets & Match Notifications Hub Modal */}
+      <WidgetsAndNotificationsModal
+        visible={widgetsModalOpen}
+        onClose={() => setWidgetsModalOpen(false)}
       />
 
       {/* Favorite Games Quick Editor Modal */}

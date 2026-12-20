@@ -59,9 +59,20 @@ export interface CoachProgressState {
   history: CoachHistoryItem[];
 }
 
+export interface NotificationWidgetPrefs {
+  preMatch15m: boolean;
+  matchStartAndMaps: boolean;
+  battleRoyaleUpdates: boolean;
+  finalResults: boolean;
+  antiSpoilerMode: boolean;
+  widgetFormat: 'head_to_head' | 'battle_royale';
+  widgetSize: '2x2' | '4x2';
+}
+
 export interface OnboardingState {
   completed: boolean;
   welcomeSoundEnabled: boolean;
+  notificationPrefs: NotificationWidgetPrefs;
   favoriteGameSlugs: string[];
   followedOrgIds: string[];
   followedPlayerIds: string[];
@@ -78,6 +89,15 @@ const TODAY_ISO = new Date().toISOString().slice(0, 10);
 const DEFAULT_STATE: OnboardingState = {
   completed: false,
   welcomeSoundEnabled: true,
+  notificationPrefs: {
+    preMatch15m: true,
+    matchStartAndMaps: true,
+    battleRoyaleUpdates: true,
+    finalResults: true,
+    antiSpoilerMode: false,
+    widgetFormat: 'head_to_head',
+    widgetSize: '4x2',
+  },
   favoriteGameSlugs: ['valorant', 'counter-strike-2'],
   followedOrgIds: [],
   followedPlayerIds: [],
@@ -154,6 +174,7 @@ interface OnboardingContextValue {
   incrementDailyCoachChat: () => Promise<void>;
   updateCoachSettings: (updates: Partial<CoachProgressState>) => Promise<void>;
   updateProfileDraft: (updates: Partial<LocalProfileDraft>) => Promise<void>;
+  updateNotificationPrefs: (updates: Partial<NotificationWidgetPrefs>) => Promise<void>;
 }
 
 const OnboardingContext = createContext<OnboardingContextValue | null>(null);
@@ -176,6 +197,10 @@ async function readStoredState(): Promise<OnboardingState | null> {
           ...DEFAULT_STATE.profileDraft.socials,
           ...(parsed.profileDraft?.socials ?? {}),
         },
+      },
+      notificationPrefs: {
+        ...DEFAULT_STATE.notificationPrefs,
+        ...(parsed.notificationPrefs ?? {}),
       },
     };
   } catch {
@@ -361,6 +386,14 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     });
   }
 
+  async function updateNotificationPrefs(updates: Partial<NotificationWidgetPrefs>) {
+    const prev = state.notificationPrefs ?? DEFAULT_STATE.notificationPrefs;
+    await persist({
+      ...state,
+      notificationPrefs: { ...prev, ...updates },
+    });
+  }
+
   function openOnboarding() {
     setModalVisible(true);
   }
@@ -385,6 +418,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       incrementDailyCoachChat,
       updateCoachSettings,
       updateProfileDraft,
+      updateNotificationPrefs,
     }),
     [state, isHydrated, modalVisible],
   );

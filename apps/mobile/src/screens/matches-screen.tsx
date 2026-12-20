@@ -28,6 +28,7 @@ import {
   type TournamentOpenRequest,
 } from '@/components/esports/match-detail-modal';
 import { TournamentDetailModal } from '@/components/esports/tournament-detail-modal';
+import { WidgetsAndNotificationsModal } from '@/components/profile/widgets-notifications-modal';
 import { DisplayFont, getGameAccentColor, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/providers/auth-provider';
@@ -79,6 +80,7 @@ export function MatchesScreen() {
 
   const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
   const [selectedTournament, setSelectedTournament] = useState<TournamentOpenRequest | null>(null);
+  const [widgetsHubOpen, setWidgetsHubOpen] = useState(false);
 
   const gamesQuery = useQuery({
     queryKey: ['games'],
@@ -485,19 +487,31 @@ export function MatchesScreen() {
                           : t('matches.pickFavoritesCta')}
                       </Text>
                     </View>
-                    <Pressable
-                      onPress={() => setSubTab('explore')}
-                      hitSlop={8}
-                      style={styles.favStripAction}>
-                      <Text style={[styles.favStripActionText, { color: theme.textSecondary }]}>
-                        {t('profile.editGames')}
-                      </Text>
-                      <AppIcon
-                        name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
-                        size={14}
-                        color={theme.textMuted}
-                      />
-                    </Pressable>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                      <Pressable
+                        onPress={() => setWidgetsHubOpen(true)}
+                        hitSlop={8}
+                        accessibilityLabel="Widgets y Notificaciones">
+                        <AppIcon
+                          name={{ ios: 'bell.fill', android: 'notifications', web: 'notifications' }}
+                          size={16}
+                          color={theme.textSecondary}
+                        />
+                      </Pressable>
+                      <Pressable
+                        onPress={() => setSubTab('explore')}
+                        hitSlop={8}
+                        style={styles.favStripAction}>
+                        <Text style={[styles.favStripActionText, { color: theme.textSecondary }]}>
+                          {t('profile.editGames')}
+                        </Text>
+                        <AppIcon
+                          name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+                          size={14}
+                          color={theme.textMuted}
+                        />
+                      </Pressable>
+                    </View>
                   </Pressable>
 
                   {favoriteMatches.length > 0 ? (
@@ -966,6 +980,12 @@ export function MatchesScreen() {
         visible={registerTeamOpen}
         games={gamesQuery.data?.games ?? []}
         onClose={() => setRegisterTeamOpen(false)}
+      />
+
+      {/* Widgets & Notifications Hub Modal */}
+      <WidgetsAndNotificationsModal
+        visible={widgetsHubOpen}
+        onClose={() => setWidgetsHubOpen(false)}
       />
     </SafeAreaView>
   );

@@ -1,4 +1,5 @@
 import type { WidgetMatchSnapshot } from '@gaminghub/shared';
+import { buildBattleRoyaleLobbyState } from './match-detail.service.js';
 
 export interface WidgetCandidateMatch {
   id: string;
@@ -7,10 +8,10 @@ export interface WidgetCandidateMatch {
   away_roster_score: number;
   best_of_maps_count: number;
   scheduled_start_timestamp: string;
-  game?: { full_name?: string } | null;
+  game?: { slug?: string; full_name?: string } | null;
   tournament?: { tournament_name?: string } | null;
-  home_roster?: { organization?: { short_tag?: string } | null } | null;
-  away_roster?: { organization?: { short_tag?: string } | null } | null;
+  home_roster?: { organization?: { short_tag?: string; full_name?: string } | null } | null;
+  away_roster?: { organization?: { short_tag?: string; full_name?: string } | null } | null;
 }
 
 export function buildWidgetMatchSnapshot(
@@ -27,6 +28,9 @@ export function buildWidgetMatchSnapshot(
     );
 
   const featured = liveMatch ?? upcomingMatches[0] ?? matches[0] ?? null;
+  const brLobby = featured
+    ? buildBattleRoyaleLobbyState(featured.game?.slug, featured.match_status)
+    : null;
 
   return {
     generated_at: nowIso,
@@ -34,17 +38,49 @@ export function buildWidgetMatchSnapshot(
     featured_match: featured
       ? {
           match_id: featured.id,
+          match_format_kind: brLobby ? 'battle_royale' : 'head_to_head',
+          game_slug: featured.game?.slug ?? undefined,
           game_name: featured.game?.full_name ?? 'Esports',
           tournament_name: featured.tournament?.tournament_name ?? 'Tournament',
           match_status: featured.match_status,
           home_team_tag: featured.home_roster?.organization?.short_tag ?? 'HOME',
+          home_team_name:
+            featured.home_roster?.organization?.full_name ??
+            featured.home_roster?.organization?.short_tag ??
+            'HOME',
           away_team_tag: featured.away_roster?.organization?.short_tag ?? 'AWAY',
+          away_team_name:
+            featured.away_roster?.organization?.full_name ??
+            featured.away_roster?.organization?.short_tag ??
+            'AWAY',
           home_roster_score: featured.home_roster_score,
           away_roster_score: featured.away_roster_score,
           best_of_maps_count: featured.best_of_maps_count,
           scheduled_start_timestamp: featured.scheduled_start_timestamp,
+          battle_royale_lobby: brLobby
+            ? {
+                format_label: brLobby.format_label,
+                current_game_number: brLobby.current_game_number,
+                total_games_count: brLobby.total_games_count,
+                top_3: brLobby.top_standings.slice(0, 3).map((s) => ({
+                  rank: s.rank,
+                  players_label: s.team_or_duo_name,
+                  org_tag: s.org_tag,
+                  wins: s.wins,
+                  points: s.points,
+                })),
+              }
+            : null,
         }
       : null,
+    upcoming_matches: upcomingMatches.slice(0, 2).map((u) => ({
+      match_id: u.id,
+      home_team_tag: u.home_roster?.organization?.short_tag ?? 'HOME',
+      home_team_name: u.home_roster?.organization?.full_name ?? 'Home',
+      away_team_tag: u.away_roster?.organization?.short_tag ?? 'AWAY',
+      away_team_name: u.away_roster?.organization?.full_name ?? 'Away',
+      scheduled_start_timestamp: u.scheduled_start_timestamp,
+    })),
     upcoming_count: upcomingMatches.length,
   };
 }

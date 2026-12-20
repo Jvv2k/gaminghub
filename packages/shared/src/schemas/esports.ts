@@ -37,21 +37,47 @@ export const RegisterEsportsOrganizationSchema = z.object({
   auto_follow: z.boolean().default(true),
 });
 
+export interface WidgetBattleRoyaleTopEntry {
+  rank: number;
+  players_label: string;
+  org_tag: string;
+  wins: number;
+  points: number;
+}
+
 export interface WidgetMatchSnapshot {
   generated_at: string;
   has_followed_match: boolean;
   featured_match: {
     match_id: string;
+    match_format_kind?: 'head_to_head' | 'battle_royale';
+    game_slug?: string;
     game_name: string;
     tournament_name: string;
     match_status: 'scheduled' | 'live' | 'completed' | 'postponed' | 'cancelled';
     home_team_tag: string;
+    home_team_name?: string;
     away_team_tag: string;
+    away_team_name?: string;
     home_roster_score: number;
     away_roster_score: number;
     best_of_maps_count: number;
     scheduled_start_timestamp: string;
+    battle_royale_lobby?: {
+      format_label: string;
+      current_game_number: number;
+      total_games_count: number;
+      top_3: WidgetBattleRoyaleTopEntry[];
+    } | null;
   } | null;
+  upcoming_matches?: Array<{
+    match_id: string;
+    home_team_tag: string;
+    home_team_name: string;
+    away_team_tag: string;
+    away_team_name: string;
+    scheduled_start_timestamp: string;
+  }>;
   upcoming_count: number;
 }
 

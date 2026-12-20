@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import AppTabs from '@/components/app-tabs';
 import { CinematicLaunchOverlay } from '@/components/cinematic-launch-overlay';
@@ -17,6 +17,7 @@ import { Colors } from '@/constants/theme';
 import { AuthProvider } from '@/providers/auth-provider';
 import { I18nProvider } from '@/providers/i18n-provider';
 import { OnboardingProvider } from '@/providers/onboarding-provider';
+import { ensureNotificationEngineConfigured } from '@/services/notifications';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -39,6 +40,10 @@ export default function RootLayout() {
     BarlowCondensed_700Bold,
     BarlowCondensed_800ExtraBold,
   });
+
+  useEffect(() => {
+    ensureNotificationEngineConfigured();
+  }, []);
 
   const [queryClient] = useState(
     () =>
