@@ -90,7 +90,9 @@ coachingRouter.post('/chat', async (req, res, next) => {
   }
 });
 
-const coachingService = CoachingAgentService.createFromEnv();
+function getCoachingService(): CoachingAgentService {
+  return CoachingAgentService.createFromEnv();
+}
 
 const ROUTINE_PLAN_SELECT = `
   id,
@@ -133,7 +135,7 @@ coachingRouter.post('/routines/preview', async (req, res, next) => {
   try {
     const parsedRequest = GenerateRoutineRequestSchema.parse(req.body);
 
-    const envelope = await coachingService.generateRoutine({
+    const envelope = await getCoachingService().generateRoutine({
       request: parsedRequest,
       performanceSnapshot: {
         recent_matches_count: 0,
@@ -218,7 +220,7 @@ coachingRouter.post('/routines/generate', requireAuth, async (req, res, next) =>
       gameRow.id,
     );
 
-    const envelope = await coachingService.generateRoutine({
+    const envelope = await getCoachingService().generateRoutine({
       request: parsedRequest,
       performanceSnapshot,
     });

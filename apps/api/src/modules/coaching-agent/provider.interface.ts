@@ -24,7 +24,7 @@ export interface LanguageModelProviderResult {
 }
 
 export interface LanguageModelProvider {
-  readonly providerName: 'gemini' | 'openai';
+  readonly providerName: 'gemini' | 'openai' | 'cloudflare';
   readonly modelIdentifier: string;
   isConfigured(): boolean;
   generateStructuredRoutine(

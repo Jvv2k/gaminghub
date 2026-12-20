@@ -2,6 +2,7 @@ import cors from 'cors';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
+import { getCloudflareAiBinding } from './config/cloudflare-ai.js';
 import { env } from './config/env.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { coachingRouter } from './modules/coaching-agent/coaching.routes.js';
@@ -58,11 +59,17 @@ export function createApp() {
 
   app.get('/health', (_req, res) => {
     const runtime = isCloudflareWorker ? 'cloudflare-workers' : 'node';
+    const activeAiProvider = env.GEMINI_API_KEY
+      ? 'gemini'
+      : getCloudflareAiBinding()
+        ? 'cloudflare-workers-ai'
+        : env.AI_PROVIDER;
     res.json({
       service: 'gaminghub-api',
       status: 'ok',
       runtime,
-      ai_provider: env.AI_PROVIDER,
+      ai_provider: activeAiProvider,
+      ai_live: Boolean(env.GEMINI_API_KEY || env.OPENAI_API_KEY || getCloudflareAiBinding()),
       timestamp: new Date().toISOString(),
     });
   });

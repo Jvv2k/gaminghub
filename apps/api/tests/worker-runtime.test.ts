@@ -1,13 +1,19 @@
 import request from 'supertest';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
+import { getCloudflareAiBinding, setCloudflareAiBinding } from '../src/config/cloudflare-ai.js';
 import { env, hydrateRuntimeEnv } from '../src/config/env.js';
+import {
+  CloudflareAiLanguageModelProvider,
+  extractJsonFromLlmText,
+} from '../src/modules/coaching-agent/cloudflare-ai.provider.js';
 
 describe('Cloudflare Workers Runtime Readiness', () => {
   const originalSnapshot = { ...env };
 
   afterEach(() => {
     Object.assign(env, originalSnapshot);
+    setCloudflareAiBinding(null);
   });
 
   it('hydrates Cloudflare Worker env bindings cleanly and ignores blank secret placeholders', () => {
@@ -25,6 +31,24 @@ describe('Cloudflare Workers Runtime Readiness', () => {
     expect(hydrated.GEMINI_API_KEY).toBeUndefined();
     expect(hydrated.REVENUECAT_WEBHOOK_SECRET).toBe('rc_secret_123');
     expect(env.REVENUECAT_WEBHOOK_SECRET).toBe('rc_secret_123');
+  });
+
+  it('extracts JSON from fenced LLM replies and wires Cloudflare AI binding cleanly', async () => {
+    const parsed = extractJsonFromLlmText('```json\n{"reply":"Usa humo en mid","action_bullets":["1","2","3"]}\n```') as {
+      reply: string;
+    };
+    expect(parsed.reply).toBe('Usa humo en mid');
+
+    const mockAi = {
+      run: async () => ({
+        response: '{"plan_title":"Valorant AI Plan","coach_summary":"Focus","detected_weaknesses":["peeks"],"exercises":[]}',
+      }),
+    };
+    setCloudflareAiBinding(mockAi);
+    expect(getCloudflareAiBinding()).not.toBeNull();
+
+    const provider = new CloudflareAiLanguageModelProvider(getCloudflareAiBinding(), '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
+    expect(provider.isConfigured()).toBe(true);
   });
 
   it('exposes runtime metadata on GET /health for Worker and Node verification', async () => {

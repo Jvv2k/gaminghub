@@ -1,5 +1,7 @@
 import { TrainingRoutinePlanOutputSchema } from '@gaminghub/shared';
+import { getCloudflareAiBinding } from '../../config/cloudflare-ai.js';
 import { env } from '../../config/env.js';
+import { CloudflareAiLanguageModelProvider } from './cloudflare-ai.provider.js';
 import { DeterministicRoutineEngine } from './deterministic-fallback.engine.js';
 import { GeminiLanguageModelProvider } from './gemini.provider.js';
 import { OpenAiLanguageModelProvider } from './openai.provider.js';
@@ -23,12 +25,40 @@ export class CoachingAgentService {
       return new CoachingAgentService(null, env.AI_REQUEST_TIMEOUT_MS);
     }
 
-    const provider: LanguageModelProvider =
-      env.AI_PROVIDER === 'openai'
-        ? new OpenAiLanguageModelProvider(env.OPENAI_API_KEY, env.OPENAI_MODEL)
-        : new GeminiLanguageModelProvider(env.GEMINI_API_KEY, env.GEMINI_MODEL);
+    const cfAi = getCloudflareAiBinding();
 
-    return new CoachingAgentService(provider, env.AI_REQUEST_TIMEOUT_MS);
+    if (env.AI_PROVIDER === 'cloudflare') {
+      return new CoachingAgentService(
+        new CloudflareAiLanguageModelProvider(cfAi, env.CLOUDFLARE_AI_MODEL),
+        env.AI_REQUEST_TIMEOUT_MS,
+      );
+    }
+
+    if (env.AI_PROVIDER === 'openai') {
+      return new CoachingAgentService(
+        new OpenAiLanguageModelProvider(env.OPENAI_API_KEY, env.OPENAI_MODEL),
+        env.AI_REQUEST_TIMEOUT_MS,
+      );
+    }
+
+    if (env.GEMINI_API_KEY) {
+      return new CoachingAgentService(
+        new GeminiLanguageModelProvider(env.GEMINI_API_KEY, env.GEMINI_MODEL),
+        env.AI_REQUEST_TIMEOUT_MS,
+      );
+    }
+
+    if (cfAi) {
+      return new CoachingAgentService(
+        new CloudflareAiLanguageModelProvider(cfAi, env.CLOUDFLARE_AI_MODEL),
+        env.AI_REQUEST_TIMEOUT_MS,
+      );
+    }
+
+    return new CoachingAgentService(
+      new GeminiLanguageModelProvider(env.GEMINI_API_KEY, env.GEMINI_MODEL),
+      env.AI_REQUEST_TIMEOUT_MS,
+    );
   }
 
   public async generateRoutine(

@@ -26,10 +26,14 @@ enabled = true
 [triggers]
 crons = ["*/15 * * * *"]
 
+[ai]
+binding = "AI"
+
 [vars]
 NODE_ENV = "production"
 CORS_ORIGIN = "*"
-AI_PROVIDER = "gemini"
+AI_PROVIDER = "cloudflare"
+CLOUDFLARE_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 GEMINI_MODEL = "gemini-2.5-flash"
 ESPORTS_SYNC_INTERVAL_MINUTES = "15"
 LIQUIPEDIA_USER_AGENT = "GamingHub/1.0 (https://gaminghub.app; contact@gaminghub.app)"

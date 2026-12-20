@@ -1,4 +1,6 @@
+import { getCloudflareAiBinding } from '../../config/cloudflare-ai.js';
 import { env } from '../../config/env.js';
+import { extractJsonFromLlmText } from './cloudflare-ai.provider.js';
 
 export type QuickRoutineMode = 'warmup_15' | 'full_45' | 'anti_tilt_10';
 
@@ -41,7 +43,7 @@ export interface CoachChatReply {
   action_bullets: string[];
   recommended_drill: string;
   practice_code: string | null;
-  source: 'gemini_live' | 'tactical_fallback';
+  source: 'gemini_live' | 'cloudflare_ai_live' | 'tactical_fallback';
 }
 
 export const FREE_DAILY_COACH_CHATS = 5;
@@ -512,6 +514,75 @@ export async function answerCoachChat(params: {
       }
     } catch {
       // Fall back cleanly below
+    }
+  }
+
+  const cfAi = getCloudflareAiBinding();
+  if (env.NODE_ENV !== 'test' && cfAi) {
+    try {
+      const systemContext = isEn
+        ? `You are an elite Tier-1 esports coach for ${params.gameName}. Player rank goal: ${params.currentRank ?? 'Competitive'} -> ${params.targetRank ?? 'Higher'}. ${params.linkedStatsSummary ? `Linked stats: ${params.linkedStatsSummary}.` : ''} Answer concisely and practically in English. Return ONLY valid raw JSON (no markdown) with keys: reply (string, max 90 words), action_bullets (array of 3 crisp tactical actions), recommended_drill (string).`
+        : `Eres un coach profesional Tier-1 de esports para ${params.gameName}. Meta del jugador: ${params.currentRank ?? 'Competitivo'} -> ${params.targetRank ?? 'Superior'}. ${params.linkedStatsSummary ? `Stats vinculadas: ${params.linkedStatsSummary}.` : ''} Responde de forma directa, práctica y en español. Devuelve SOLO JSON crudo válido (sin markdown) con llaves: reply (string, máx 90 palabras), action_bullets (arreglo de 3 acciones tácticas concretas), recommended_drill (string).`;
+
+      const aiResult = await cfAi.run(env.CLOUDFLARE_AI_MODEL, {
+        messages: [
+          { role: 'system', content: systemContext },
+          { role: 'user', content: params.message },
+        ],
+        max_tokens: 450,
+        temperature: 0.45,
+      });
+
+      const responseField =
+        typeof aiResult === 'object' && aiResult !== null && 'response' in aiResult
+          ? (aiResult as { response?: unknown }).response
+          : undefined;
+
+      if (responseField) {
+        let parsed: Partial<CoachChatReply> | null = null;
+        if (typeof responseField === 'object') {
+          parsed = responseField as Partial<CoachChatReply>;
+        } else {
+          try {
+            parsed = extractJsonFromLlmText(String(responseField)) as Partial<CoachChatReply>;
+          } catch {
+            const plain = String(responseField).trim();
+            if (plain.length > 10) {
+              return {
+                reply: plain.slice(0, 420),
+                action_bullets: [
+                  isEn
+                    ? 'Apply one concrete adjustment per round instead of changing everything at once.'
+                    : 'Aplica un ajuste concreto por ronda en lugar de cambiar todo a la vez.',
+                  isEn
+                    ? 'Review your first 3 deaths after the match to spot positioning habits.'
+                    : 'Revisa tus primeras 3 muertes al terminar para detectar hábitos de posicionamiento.',
+                  isEn
+                    ? 'Run your warmup drill for 10 minutes before queuing competitive.'
+                    : 'Ejecuta tu rutina de calentamiento 10 minutos antes de entrar a ranked.',
+                ],
+                recommended_drill: codes[0]?.title || 'Warmup 15m',
+                practice_code: primaryCode,
+                source: 'cloudflare_ai_live',
+              };
+            }
+          }
+        }
+
+        if (parsed?.reply) {
+          return {
+            reply: String(parsed.reply),
+            action_bullets: Array.isArray(parsed.action_bullets)
+              ? parsed.action_bullets.slice(0, 3).map(String)
+              : [],
+            recommended_drill: String(parsed.recommended_drill || codes[0]?.title || 'Warmup 15m'),
+            practice_code: primaryCode,
+            source: 'cloudflare_ai_live',
+          };
+        }
+      }
+    } catch (err) {
+      console.error('[GamingHub Cloudflare AI Chat] Fallback triggered:', err);
     }
   }
 

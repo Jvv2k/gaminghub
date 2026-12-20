@@ -686,7 +686,7 @@ export interface CoachChatReply {
   action_bullets: string[];
   recommended_drill: string;
   practice_code: string | null;
-  source: 'gemini_live' | 'tactical_fallback';
+  source: 'gemini_live' | 'cloudflare_ai_live' | 'tactical_fallback';
 }
 
 export interface CoachingTelemetryLogRecord {
