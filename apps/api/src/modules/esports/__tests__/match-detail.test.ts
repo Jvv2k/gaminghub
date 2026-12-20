@@ -57,4 +57,20 @@ describe('Esports Match Detail & Tournament Standings endpoints', () => {
     expect(res.body.tournament.top_players.length).toBeGreaterThanOrEqual(4);
     expect(Array.isArray(res.body.matches)).toBe(true);
   });
+
+  it('classifies Battle Royale tournaments (Fortnite) with lobby game counter and Top 5 standings instead of A vs B', async () => {
+    const listRes = await request(app).get('/api/v1/esports/matches?day=yesterday&game_slug=fortnite');
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.matches.length).toBeGreaterThanOrEqual(1);
+    const fnMatch = listRes.body.matches[0];
+    expect(fnMatch.match_format_kind).toBe('battle_royale');
+    expect(fnMatch.battle_royale_lobby).not.toBeNull();
+    expect(fnMatch.battle_royale_lobby.total_games_count).toBe(6);
+    expect(fnMatch.battle_royale_lobby.top_standings.length).toBeGreaterThanOrEqual(5);
+
+    const detailRes = await request(app).get('/api/v1/esports/matches/cat-match-fn-y1/detail');
+    expect(detailRes.status).toBe(200);
+    expect(detailRes.body.detail.match_format_kind).toBe('battle_royale');
+    expect(detailRes.body.detail.battle_royale_lobby.top_standings[0].rank).toBe(1);
+  });
 });

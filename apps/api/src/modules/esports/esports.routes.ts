@@ -17,6 +17,7 @@ import {
   GLOBAL_PRO_PLAYERS,
 } from './global-catalog.data.js';
 import {
+  attachBattleRoyaleLobbyToMatches,
   buildRichMatchDetail,
   buildSupplementalMatchesByDay,
   buildTodayFlagshipMatches,
@@ -302,7 +303,7 @@ esportsRouter.get('/matches', optionalAuth, async (req, res, next) => {
         supplemental = enrichMatchRowsWithLogos(supplemental, logoMap);
       }
 
-      res.json({ matches: supplemental });
+      res.json({ matches: attachBattleRoyaleLobbyToMatches(supplemental) });
       return;
     }
 
@@ -389,7 +390,7 @@ esportsRouter.get('/matches', optionalAuth, async (req, res, next) => {
       matches = enrichMatchRowsWithLogos(matches, logoMap);
     }
 
-    res.json({ matches });
+    res.json({ matches: attachBattleRoyaleLobbyToMatches(matches) });
   } catch (err) {
     next(err);
   }

@@ -73,8 +73,27 @@ export interface ProfilePayloadResponse {
   };
 }
 
+export interface BattleRoyaleLobbyStanding {
+  rank: number;
+  team_or_duo_name: string;
+  org_tag: string;
+  points: number;
+  wins: number;
+  elims: number;
+}
+
+export interface BattleRoyaleLobbyState {
+  format_label: string;
+  current_game_number: number;
+  total_games_count: number;
+  map_or_stage_label: string;
+  top_standings: BattleRoyaleLobbyStanding[];
+}
+
 export interface EsportsMatchSummary {
   id: string;
+  match_format_kind?: 'head_to_head' | 'battle_royale';
+  battle_royale_lobby?: BattleRoyaleLobbyState | null;
   best_of_maps_count: number;
   match_status: 'scheduled' | 'live' | 'completed' | 'postponed' | 'cancelled';
   home_roster_score: number;
@@ -152,6 +171,8 @@ export interface ScoreboardPlayerRow {
 
 export interface MatchDetailPayload {
   id: string;
+  match_format_kind?: 'head_to_head' | 'battle_royale';
+  battle_royale_lobby?: BattleRoyaleLobbyState | null;
   match_status: 'scheduled' | 'live' | 'completed' | 'postponed' | 'cancelled';
   best_of_maps_count: number;
   home_roster_score: number;

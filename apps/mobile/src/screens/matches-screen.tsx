@@ -993,6 +993,134 @@ function BroadcastMatchRow({
   const isLive = match.match_status === 'live';
   const isCompleted = match.match_status === 'completed';
   const showScores = isLive || isCompleted;
+  const brLobby = match.battle_royale_lobby;
+
+  // Battle Royale Multi-Team Lobby Row (Top 5 + Game Counter — NO "A vs B"!)
+  if (brLobby) {
+    const topFive = brLobby.top_standings.slice(0, 5);
+    const gameCounterLabel = isLive
+      ? `Partida ${brLobby.current_game_number}/${brLobby.total_games_count}`
+      : isCompleted
+        ? `${brLobby.total_games_count}/${brLobby.total_games_count} Partidas`
+        : `${brLobby.total_games_count} Partidas`;
+
+    return (
+      <View
+        style={[
+          styles.matchRowOuter,
+          {
+            borderBottomColor: theme.separator,
+            backgroundColor: isLive ? theme.backgroundElement : theme.background,
+          },
+        ]}>
+        {/* Tournament + Game Progress + Live / Time + Star */}
+        <View style={styles.matchMetaLine}>
+          <Pressable
+            onPress={onOpenTournament}
+            hitSlop={6}
+            style={({ pressed }) => [styles.tournamentLinkBtn, pressed && { opacity: 0.65 }]}>
+            <Text
+              style={[styles.tournamentLinkText, { color: theme.textSecondary }]}
+              numberOfLines={1}>
+              {match.tournament?.tournament_name ?? `${match.game?.full_name ?? 'Battle Royale'}`}
+            </Text>
+            <AppIcon
+              name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+              size={12}
+              color={theme.textMuted}
+            />
+          </Pressable>
+
+          <View style={styles.brMetaRight}>
+            <Text style={[styles.brGameCounter, { color: theme.text }]}>
+              {gameCounterLabel} · {brLobby.format_label}
+            </Text>
+            {isLive ? (
+              <View style={styles.liveRow}>
+                <LiveDot />
+                <Text style={[styles.liveRailText, { color: theme.live }]}>
+                  {t('common.live')}
+                </Text>
+              </View>
+            ) : isCompleted ? (
+              <Text style={[styles.finalRailText, { color: theme.textSecondary }]}>
+                {t('common.finished')}
+              </Text>
+            ) : (
+              <Text style={[styles.brTimeText, { color: theme.text }]}>
+                {formatShortTime(match.scheduled_start_timestamp, t('common.soon'))}
+              </Text>
+            )}
+            <Pressable onPress={onToggleStar} hitSlop={10} style={styles.starBtn}>
+              <AppIcon
+                name={{
+                  ios: isFavorite ? 'star.fill' : 'star',
+                  android: isFavorite ? 'star' : 'star_border',
+                  web: isFavorite ? 'star' : 'star_border',
+                }}
+                size={15}
+                color={isFavorite ? theme.accent : theme.textMuted}
+              />
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Top 5 Live / Final Leaderboard */}
+        <Pressable
+          onPress={onOpenMatch}
+          style={({ pressed }) => [styles.brLeaderboardWrap, pressed && { opacity: 0.72 }]}>
+          <View style={styles.brTableHeader}>
+            <Text style={[styles.brHeaderCol, { color: theme.textMuted }]}>
+              TOP 5 · {brLobby.map_or_stage_label}
+            </Text>
+            <Text style={[styles.brHeaderCol, { color: theme.textMuted }]}>
+              {showScores ? 'VR · PTS' : 'LOBBY'}
+            </Text>
+          </View>
+
+          {topFive.map((entry) => {
+            const rankColor =
+              entry.rank === 1
+                ? theme.accent
+                : entry.rank <= 3
+                  ? theme.text
+                  : theme.textMuted;
+            return (
+              <View key={`${match.id}-br-${entry.rank}`} style={styles.brRankRow}>
+                <Text style={[styles.brRankNum, { color: rankColor }]}>{entry.rank}</Text>
+                <TeamCrest tag={entry.org_tag} size={20} />
+                <Text
+                  style={[
+                    styles.brTeamName,
+                    {
+                      color: entry.rank === 1 ? theme.text : theme.textSecondary,
+                      fontWeight: entry.rank <= 2 ? '600' : '500',
+                    },
+                  ]}
+                  numberOfLines={1}>
+                  {entry.team_or_duo_name}
+                </Text>
+                <View style={styles.brScoreCol}>
+                  {showScores && entry.wins > 0 ? (
+                    <Text style={[styles.brWinsTag, { color: theme.textMuted }]}>
+                      {entry.wins}W
+                    </Text>
+                  ) : null}
+                  <Text
+                    style={[
+                      styles.brPointsVal,
+                      { color: entry.rank === 1 ? theme.text : theme.textSecondary },
+                    ]}>
+                    {showScores ? `${entry.points}` : '—'}
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+        </Pressable>
+      </View>
+    );
+  }
 
   const homeOrg = match.home_roster?.organization;
   const awayOrg = match.away_roster?.organization;
@@ -1382,6 +1510,72 @@ const styles = StyleSheet.create({
   },
   starBtn: {
     padding: 2,
+  },
+
+  brMetaRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  brGameCounter: {
+    fontSize: 11,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  brTimeText: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 15,
+    fontVariant: ['tabular-nums'],
+  },
+  brLeaderboardWrap: {
+    gap: 6,
+    paddingTop: 2,
+  },
+  brTableHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 2,
+  },
+  brHeaderCol: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+  },
+  brRankRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    paddingVertical: 2,
+  },
+  brRankNum: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 16,
+    width: 16,
+    textAlign: 'center',
+    fontVariant: ['tabular-nums'],
+  },
+  brTeamName: {
+    flex: 1,
+    fontSize: 14,
+  },
+  brScoreCol: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+  },
+  brWinsTag: {
+    fontSize: 11,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  brPointsVal: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 18,
+    minWidth: 34,
+    textAlign: 'right',
+    fontVariant: ['tabular-nums'],
   },
 
   directoryContainer: {

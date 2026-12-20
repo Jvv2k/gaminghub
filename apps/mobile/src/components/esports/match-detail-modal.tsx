@@ -219,6 +219,194 @@ export function MatchDetailModal({
           <View style={styles.loadingState}>
             <ActivityIndicator color={theme.accent} size="large" />
           </View>
+        ) : detail.battle_royale_lobby ? (
+          <ScrollView contentContainerStyle={styles.scrollContent}>
+            {/* Battle Royale Lobby Hero (Game Progress & Format — NO A vs B!) */}
+            <AthetiksCard style={styles.heroCard}>
+              <View style={styles.heroMetaRow}>
+                <GameBadge name={detail.game.full_name} slug={detail.game.slug} />
+                <View style={styles.heroStatusRow}>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary }}>
+                    {detail.battle_royale_lobby.format_label}
+                  </Text>
+                  {detail.match_status === 'live' ? (
+                    <View style={[styles.statusBadge, { backgroundColor: theme.liveSoft }]}>
+                      <LiveDot />
+                      <Text style={[styles.statusBadgeText, { color: theme.live }]}>
+                        {t('common.live')}
+                      </Text>
+                    </View>
+                  ) : detail.match_status === 'completed' ? (
+                    <View style={[styles.statusBadge, { backgroundColor: theme.successSoft }]}>
+                      <Text style={[styles.statusBadgeText, { color: theme.success }]}>
+                        {t('common.finished')}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              </View>
+
+              <View style={{ alignItems: 'center', gap: 4, paddingVertical: 8 }}>
+                <Text
+                  style={{
+                    fontFamily: DisplayFont.bold,
+                    fontSize: 34,
+                    color: theme.text,
+                    textTransform: 'uppercase',
+                    fontVariant: ['tabular-nums'],
+                  }}>
+                  {detail.match_status === 'scheduled'
+                    ? `${detail.battle_royale_lobby.total_games_count} PARTIDAS`
+                    : `PARTIDA ${detail.battle_royale_lobby.current_game_number} DE ${detail.battle_royale_lobby.total_games_count}`}
+                </Text>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: theme.textSecondary }}>
+                  {detail.battle_royale_lobby.map_or_stage_label}
+                </Text>
+              </View>
+            </AthetiksCard>
+
+            {/* Full Lobby Leaderboard */}
+            <AthetiksCard style={{ padding: 0, overflow: 'hidden', gap: 0 }}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  paddingHorizontal: 14,
+                  paddingVertical: 10,
+                  borderBottomWidth: 1,
+                  borderBottomColor: theme.separator,
+                }}>
+                <Text style={{ width: 28, fontSize: 11, fontWeight: '700', color: theme.textMuted }}>
+                  #
+                </Text>
+                <Text style={{ flex: 1, fontSize: 11, fontWeight: '700', color: theme.textMuted }}>
+                  DÚO / ESCUADRA
+                </Text>
+                <Text
+                  style={{
+                    width: 40,
+                    textAlign: 'right',
+                    fontSize: 11,
+                    fontWeight: '700',
+                    color: theme.textMuted,
+                  }}>
+                  VR
+                </Text>
+                <Text
+                  style={{
+                    width: 48,
+                    textAlign: 'right',
+                    fontSize: 11,
+                    fontWeight: '700',
+                    color: theme.textMuted,
+                  }}>
+                  ELIMS
+                </Text>
+                <Text
+                  style={{
+                    width: 48,
+                    textAlign: 'right',
+                    fontSize: 11,
+                    fontWeight: '700',
+                    color: theme.textMuted,
+                  }}>
+                  PTS
+                </Text>
+              </View>
+
+              {detail.battle_royale_lobby.top_standings.map((row, idx) => (
+                <View
+                  key={`br-detail-${row.rank}`}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    paddingHorizontal: 14,
+                    paddingVertical: 11,
+                    borderTopWidth: idx > 0 ? 1 : 0,
+                    borderTopColor: theme.separator,
+                    backgroundColor: row.rank === 1 ? theme.backgroundElevated : 'transparent',
+                  }}>
+                  <Text
+                    style={{
+                      width: 28,
+                      fontFamily: DisplayFont.bold,
+                      fontSize: 18,
+                      color: row.rank === 1 ? theme.accent : theme.textSecondary,
+                      fontVariant: ['tabular-nums'],
+                    }}>
+                    {row.rank}
+                  </Text>
+                  <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <TeamCrest tag={row.org_tag} size={24} />
+                    <Text
+                      style={{ fontSize: 14, fontWeight: '600', color: theme.text, flexShrink: 1 }}
+                      numberOfLines={1}>
+                      {row.team_or_duo_name}
+                    </Text>
+                  </View>
+                  <Text
+                    style={{
+                      width: 40,
+                      textAlign: 'right',
+                      fontSize: 13,
+                      fontWeight: '600',
+                      color: row.wins > 0 ? theme.success : theme.textMuted,
+                      fontVariant: ['tabular-nums'],
+                    }}>
+                    {detail.match_status === 'scheduled' ? '—' : row.wins}
+                  </Text>
+                  <Text
+                    style={{
+                      width: 48,
+                      textAlign: 'right',
+                      fontSize: 13,
+                      fontWeight: '600',
+                      color: theme.textSecondary,
+                      fontVariant: ['tabular-nums'],
+                    }}>
+                    {detail.match_status === 'scheduled' ? '—' : row.elims}
+                  </Text>
+                  <Text
+                    style={{
+                      width: 48,
+                      textAlign: 'right',
+                      fontFamily: DisplayFont.bold,
+                      fontSize: 20,
+                      color: row.rank === 1 ? theme.text : theme.textSecondary,
+                      fontVariant: ['tabular-nums'],
+                    }}>
+                    {detail.match_status === 'scheduled' ? '—' : row.points}
+                  </Text>
+                </View>
+              ))}
+            </AthetiksCard>
+
+            {/* Where to Watch */}
+            {detail.where_to_watch.length > 0 ? (
+              <AthetiksCard style={{ gap: 10 }}>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textSecondary, textTransform: 'uppercase' }}>
+                  {t('matchDetail.whereToWatch')}
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {detail.where_to_watch.map((link) => (
+                    <Pressable
+                      key={link.url}
+                      onPress={() => WebBrowser.openBrowserAsync(link.url)}
+                      style={{
+                        paddingHorizontal: 14,
+                        paddingVertical: 10,
+                        borderRadius: Radius.sm,
+                        backgroundColor: theme.backgroundElevated,
+                      }}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text }}>
+                        {link.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </AthetiksCard>
+            ) : null}
+          </ScrollView>
         ) : (
           <ScrollView contentContainerStyle={styles.scrollContent}>
             {/* Hero Scoreboard */}

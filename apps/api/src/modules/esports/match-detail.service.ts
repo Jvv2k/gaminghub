@@ -43,8 +43,159 @@ export interface ScoreboardPlayerRow {
   rating: number;
 }
 
+export interface BattleRoyaleLobbyStanding {
+  rank: number;
+  team_or_duo_name: string;
+  org_tag: string;
+  points: number;
+  wins: number;
+  elims: number;
+}
+
+export interface BattleRoyaleLobbyState {
+  format_label: string;
+  current_game_number: number;
+  total_games_count: number;
+  map_or_stage_label: string;
+  top_standings: BattleRoyaleLobbyStanding[];
+}
+
+export const BATTLE_ROYALE_GAME_SLUGS = new Set([
+  'fortnite',
+  'apex-legends',
+  'pubg',
+  'pubg-mobile',
+  'free-fire',
+]);
+
+export function isBattleRoyaleGameSlug(slug?: string | null): boolean {
+  if (!slug) return false;
+  return BATTLE_ROYALE_GAME_SLUGS.has(slug.toLowerCase());
+}
+
+export function buildBattleRoyaleLobbyState(
+  gameSlug?: string | null,
+  matchStatus: string = 'live',
+): BattleRoyaleLobbyState | null {
+  if (!isBattleRoyaleGameSlug(gameSlug)) return null;
+  const slug = gameSlug!.toLowerCase();
+  const isCompleted = matchStatus === 'completed';
+  const isScheduled = matchStatus === 'scheduled';
+
+  const currentGame = isScheduled ? 0 : isCompleted ? 6 : 5;
+  const totalGames = 6;
+  const multiplier = isScheduled ? 0 : isCompleted ? 1.18 : 1;
+
+  const scale = (rows: Array<{ name: string; tag: string; pts: number; wins: number; elims: number }>): BattleRoyaleLobbyStanding[] =>
+    rows.map((r, idx) => ({
+      rank: idx + 1,
+      team_or_duo_name: r.name,
+      org_tag: r.tag,
+      points: Math.round(r.pts * multiplier),
+      wins: isScheduled ? 0 : isCompleted ? r.wins + (idx === 0 ? 1 : 0) : r.wins,
+      elims: Math.round(r.elims * multiplier),
+    }));
+
+  if (slug === 'fortnite') {
+    return {
+      format_label: '50 Dúos',
+      current_game_number: currentGame,
+      total_games_count: totalGames,
+      map_or_stage_label: isScheduled
+        ? 'Lobby Principal · 50 Dúos'
+        : isCompleted
+          ? 'Clasificación Final · 6 Partidas'
+          : 'Isla Battle Royale · Zona 6',
+      top_standings: scale([
+        { name: 'Peterbot & Pollo', tag: 'FLCN', pts: 312, wins: 2, elims: 34 },
+        { name: 'Bugha & Avivv', tag: 'DIG', pts: 289, wins: 1, elims: 26 },
+        { name: 'Veno & Vico', tag: 'KC', pts: 271, wins: 1, elims: 24 },
+        { name: 'Clix & Eomzo', tag: 'NRG', pts: 248, wins: 1, elims: 21 },
+        { name: 'MrSavage & Mongraal', tag: 'HERO', pts: 231, wins: 0, elims: 19 },
+        { name: 'Queasy & Th0masHD', tag: 'G2', pts: 218, wins: 0, elims: 17 },
+        { name: 'Kami & Setty', tag: 'TL', pts: 204, wins: 0, elims: 15 },
+        { name: 'Malibuca & Merstach', tag: 'M8', pts: 192, wins: 0, elims: 16 },
+      ]),
+    };
+  }
+
+  if (slug === 'apex-legends') {
+    return {
+      format_label: '20 Escuadras',
+      current_game_number: currentGame,
+      total_games_count: totalGames,
+      map_or_stage_label: isScheduled
+        ? "World's Edge · 20 Escuadras"
+        : isCompleted
+          ? 'Match Point Finalizado'
+          : "World's Edge · Anillo 4",
+      top_standings: scale([
+        { name: 'Team Falcons', tag: 'FLCN', pts: 68, wins: 2, elims: 38 },
+        { name: 'TSM', tag: 'TSM', pts: 59, wins: 1, elims: 31 },
+        { name: 'DarkZero', tag: 'DZ', pts: 54, wins: 1, elims: 27 },
+        { name: 'Fnatic', tag: 'FNC', pts: 47, wins: 1, elims: 25 },
+        { name: 'Complexity', tag: 'COL', pts: 42, wins: 0, elims: 22 },
+        { name: 'Team Liquid', tag: 'TL', pts: 38, wins: 0, elims: 19 },
+      ]),
+    };
+  }
+
+  if (slug === 'pubg' || slug === 'pubg-mobile') {
+    return {
+      format_label: '16 Escuadras',
+      current_game_number: currentGame,
+      total_games_count: totalGames,
+      map_or_stage_label: isScheduled
+        ? 'Erangel · 16 Escuadras'
+        : isCompleted
+          ? 'Clasificación Final · 6 Partidas'
+          : 'Erangel · Fase 6',
+      top_standings: scale([
+        { name: 'Twisted Minds', tag: 'TWIS', pts: 64, wins: 2, elims: 41 },
+        { name: 'Natus Vincere', tag: 'NAVI', pts: 57, wins: 1, elims: 35 },
+        { name: 'FaZe Clan', tag: 'FAZE', pts: 51, wins: 1, elims: 30 },
+        { name: 'Gen.G', tag: 'GEN', pts: 46, wins: 1, elims: 26 },
+        { name: 'Team Falcons', tag: 'FLCN', pts: 41, wins: 0, elims: 24 },
+        { name: 'FURIA', tag: 'FUR', pts: 36, wins: 0, elims: 20 },
+      ]),
+    };
+  }
+
+  return {
+    format_label: '12 Escuadras',
+    current_game_number: currentGame,
+    total_games_count: totalGames,
+    map_or_stage_label: isScheduled
+      ? 'Bermuda · 12 Escuadras'
+      : isCompleted
+        ? 'Tabla Final · 6 Partidas'
+        : 'Bermuda · Zona Final',
+    top_standings: scale([
+      { name: 'Team Falcons', tag: 'FLCN', pts: 88, wins: 2, elims: 46 },
+      { name: 'LOUD', tag: 'LOUD', pts: 76, wins: 1, elims: 39 },
+      { name: 'FURIA', tag: 'FUR', pts: 69, wins: 1, elims: 34 },
+      { name: 'MIBR', tag: 'MIBR', pts: 61, wins: 1, elims: 29 },
+      { name: 'KRÜ Esports', tag: 'KRU', pts: 54, wins: 0, elims: 25 },
+    ]),
+  };
+}
+
+export function attachBattleRoyaleLobbyToMatches<T extends Record<string, any>>(matches: T[]): T[] {
+  return matches.map((m) => {
+    const slug = m.game?.slug as string | undefined;
+    const lobby = buildBattleRoyaleLobbyState(slug, m.match_status);
+    return {
+      ...m,
+      match_format_kind: lobby ? 'battle_royale' : 'head_to_head',
+      battle_royale_lobby: lobby,
+    };
+  });
+}
+
 export interface MatchDetailPayload {
   id: string;
+  match_format_kind?: 'head_to_head' | 'battle_royale';
+  battle_royale_lobby?: BattleRoyaleLobbyState | null;
   match_status: 'scheduled' | 'live' | 'completed' | 'postponed' | 'cancelled';
   best_of_maps_count: number;
   home_roster_score: number;
@@ -887,8 +1038,12 @@ export function buildRichMatchDetail(
     };
   }
 
+  const brLobby = buildBattleRoyaleLobbyState(game.slug, match.match_status);
+
   return {
     id: match.id,
+    match_format_kind: brLobby ? 'battle_royale' : 'head_to_head',
+    battle_royale_lobby: brLobby,
     match_status: match.match_status,
     best_of_maps_count: match.best_of_maps_count,
     home_roster_score: match.home_roster_score,
