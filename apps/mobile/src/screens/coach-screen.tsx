@@ -1,50 +1,62 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
+import * as ImagePicker from 'expo-image-picker';
+import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/athetiks/app-icon';
-import { MatchListSkeleton } from '@/components/athetiks/editorial-skeleton';
 import {
   ActionPill,
   AthetiksCard,
   HairlineDivider,
+  ProBadge,
   SectionHeader,
 } from '@/components/athetiks/ui-primitives';
 import { DisplayFont, getGameAccentColor, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/providers/auth-provider';
-import { useI18n, type TranslationKey } from '@/providers/i18n-provider';
-import { gamingHubApi, type SavedRoutinePlanRecord } from '@/services/api';
+import { useI18n } from '@/providers/i18n-provider';
+import { useOnboarding } from '@/providers/onboarding-provider';
+import {
+  gamingHubApi,
+  type CoachChatReply,
+  type QuickRoutineMode,
+  type QuickRoutinePlan,
+} from '@/services/api';
 
-const FOCUS_AREA_KEYS: Array<{ key: string; labelKey: TranslationKey }> = [
-  { key: 'aim_mechanics', labelKey: 'coach.focus.aim_mechanics' },
-  { key: 'positioning', labelKey: 'coach.focus.positioning' },
-  { key: 'utility', labelKey: 'coach.focus.utility' },
-  { key: 'clutch', labelKey: 'coach.focus.clutch' },
-  { key: 'rotations', labelKey: 'coach.focus.rotations' },
+type CoachTab = 'routine' | 'chat' | 'progress';
+
+interface ChatBubble {
+  id: string;
+  role: 'user' | 'coach';
+  text: string;
+  hasScreenshot?: boolean;
+  answer?: CoachChatReply;
+}
+
+const RANK_GOALS = [
+  { current: 'Oro', target: 'Platino' },
+  { current: 'Platino', target: 'Diamante' },
+  { current: 'Diamante', target: 'Ascendant / Master' },
+  { current: 'Elite', target: 'Unreal' },
+  { current: 'Diamond', target: 'Champion' },
 ];
 
-const SAMPLE_TIMELINE_ES = [
-  { step: '01', title: 'Aim Warmup & Tracking', duration: '10m', mode: 'Range / Aim Lab' },
-  { step: '02', title: 'Micro-ajustes & Crosshair Placement', duration: '15m', mode: 'Deathmatch' },
-  { step: '03', title: 'Escenarios de Clutch & VOD Review', duration: '20m', mode: 'Custom / Replay' },
-];
-
-const SAMPLE_TIMELINE_EN = [
-  { step: '01', title: 'Aim Warmup & Tracking', duration: '10m', mode: 'Range / Aim Lab' },
-  { step: '02', title: 'Micro-adjustments & Crosshair Placement', duration: '15m', mode: 'Deathmatch' },
-  { step: '03', title: 'Clutch Scenarios & VOD Review', duration: '20m', mode: 'Custom / Replay' },
-];
+const FREE_DAILY_CHATS = 5;
 
 function formatTimerSeconds(totalSeconds: number): string {
   const safe = Math.max(0, totalSeconds);
@@ -55,129 +67,273 @@ function formatTimerSeconds(totalSeconds: number): string {
 
 export function CoachScreen() {
   const theme = useTheme();
+  const router = useRouter();
   const { t, locale } = useI18n();
-  const queryClient = useQueryClient();
   const { accessToken, user } = useAuth();
+  const {
+    state: onboardingState,
+    recordCoachMinutes,
+    incrementDailyCoachChat,
+    updateCoachSettings,
+  } = useOnboarding();
 
-  const [viewMode, setViewMode] = useState<'active' | 'history'>('active');
-  const [selectedGame, setSelectedGame] = useState<string>('valorant');
-  const [selectedRole, setSelectedRole] = useState<string>('Flex');
-  const [availableMinutes, setAvailableMinutes] = useState<number>(45);
-  const [selectedFocusAreas, setSelectedFocusAreas] = useState<string[]>(['aim_mechanics']);
-  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+  const [tab, setTab] = useState<CoachTab>('routine');
+  const [selectedGameSlug, setSelectedGameSlug] = useState<string>('valorant');
+  const [selectedMode, setSelectedMode] = useState<QuickRoutineMode>('warmup_15');
+  const [activeRoutine, setActiveRoutine] = useState<QuickRoutinePlan | null>(null);
+  const [completedExerciseIds, setCompletedExerciseIds] = useState<Record<string, boolean>>({});
+  const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
 
+  // Exercise Countdown Timer
   const [activeTimerExerciseId, setActiveTimerExerciseId] = useState<string | null>(null);
   const [timerSecondsLeft, setTimerSecondsLeft] = useState<number>(0);
   const [timerRunning, setTimerRunning] = useState<boolean>(false);
+
+  // Chat Coach State
+  const [chatInput, setChatInput] = useState('');
+  const [attachedImage, setAttachedImage] = useState<{ base64: string; mimeType: string } | null>(
+    null,
+  );
+  const [chatMessages, setChatMessages] = useState<ChatBubble[]>([]);
+  const [proLimitOpen, setProLimitOpen] = useState(false);
 
   const gamesQuery = useQuery({
     queryKey: ['games'],
     queryFn: gamingHubApi.getGames,
   });
 
-  const routinesQuery = useQuery({
-    queryKey: ['coaching-routines', user?.id],
-    queryFn: () => gamingHubApi.getMyRoutines(accessToken!),
+  const practiceCodesQuery = useQuery({
+    queryKey: ['coach-practice-codes', selectedGameSlug, locale],
+    queryFn: () => gamingHubApi.getCoachPracticeCodes(selectedGameSlug, locale),
+  });
+
+  const profileQuery = useQuery({
+    queryKey: ['my-profile', user?.id],
+    queryFn: () => gamingHubApi.getMyProfile(accessToken!),
     enabled: Boolean(accessToken),
   });
 
-  const activeGameMeta = useMemo(
-    () => (gamesQuery.data?.games ?? []).find((g) => g.slug === selectedGame),
-    [gamesQuery.data?.games, selectedGame],
+  const isProMember = Boolean(profileQuery.data?.entitlements.has_active_pro_membership);
+  const favSlugs = onboardingState.favoriteGameSlugs;
+
+  const sortedGames = useMemo(() => {
+    const raw = gamesQuery.data?.games ?? [];
+    const featured = raw.filter((g) => g.is_featured !== false);
+    const list = featured.length > 0 ? featured : raw;
+    return [...list].sort((a, b) => {
+      const ia = favSlugs.indexOf(a.slug);
+      const ib = favSlugs.indexOf(b.slug);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return (a.popularity_rank ?? 99) - (b.popularity_rank ?? 99);
+    });
+  }, [gamesQuery.data?.games, favSlugs]);
+
+  const activeGame = useMemo(
+    () => sortedGames.find((g) => g.slug === selectedGameSlug) ?? sortedGames[0],
+    [sortedGames, selectedGameSlug],
   );
 
-  const availableRoles = activeGameMeta?.available_roles ?? ['Flex'];
+  const coachProgress = onboardingState.coachProgress ?? {
+    streakDays: 3,
+    weeklyMinutesCompleted: 75,
+    weeklyGoalMinutes: 180,
+    dailyChatCount: 0,
+    dailyChatDate: new Date().toISOString().slice(0, 10),
+    currentRank: 'Platino',
+    targetRank: 'Diamante',
+    history: [],
+  };
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const chatsUsedToday =
+    coachProgress.dailyChatDate === todayIso ? coachProgress.dailyChatCount : 0;
+  const chatLimitReached = !isProMember && chatsUsedToday >= FREE_DAILY_CHATS;
+
+  const matchingLinkedAccount = useMemo(
+    () =>
+      (onboardingState.linkedAccounts ?? []).find((a) => a.game_slug === selectedGameSlug) ??
+      (onboardingState.linkedAccounts ?? [])[0] ??
+      null,
+    [onboardingState.linkedAccounts, selectedGameSlug],
+  );
+
+  const quickRoutineMutation = useMutation({
+    mutationFn: (mode: QuickRoutineMode) =>
+      gamingHubApi.generateQuickRoutine({
+        game_slug: activeGame?.slug ?? selectedGameSlug,
+        game_name: activeGame?.full_name ?? 'Valorant',
+        mode,
+        target_role: activeGame?.available_roles?.[0] ?? 'Flex',
+        current_rank: coachProgress.currentRank,
+        target_rank: coachProgress.targetRank,
+        locale,
+      }),
+    onSuccess: ({ routine }) => {
+      setActiveRoutine(routine);
+      setCompletedExerciseIds({});
+      setTimerRunning(false);
+      setActiveTimerExerciseId(null);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    },
+    onError: (err) => Alert.alert('Error', err instanceof Error ? err.message : 'Error'),
+  });
+
+  // Load initial Warmup Express routine automatically when game changes
+  useEffect(() => {
+    if (!activeGame) return;
+    quickRoutineMutation.mutate(selectedMode);
+  }, [activeGame?.slug]);
 
   useEffect(() => {
     if (!timerRunning) return;
     const interval = setInterval(() => {
-      setTimerSecondsLeft((previous) => {
-        if (previous <= 1) {
+      setTimerSecondsLeft((prev) => {
+        if (prev <= 1) {
           setTimerRunning(false);
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
           return 0;
         }
-        return previous - 1;
+        return prev - 1;
       });
     }, 1000);
     return () => clearInterval(interval);
   }, [timerRunning]);
 
-  const previewMutation = useMutation({
-    mutationFn: () =>
-      gamingHubApi.previewRoutine({
-        game_slug: selectedGame,
-        target_role: selectedRole,
-        available_minutes: availableMinutes,
-        focus_areas: selectedFocusAreas,
-      }),
-    onSuccess: () => {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    },
-  });
+  const chatMutation = useMutation({
+    mutationFn: async (promptText: string) => {
+      if (chatLimitReached) {
+        setProLimitOpen(true);
+        throw new Error('CHAT_LIMIT');
+      }
+      const linkedSummary = matchingLinkedAccount
+        ? `${matchingLinkedAccount.game_name} ${matchingLinkedAccount.rank_label}, K/D ${matchingLinkedAccount.kd_ratio}, WR ${matchingLinkedAccount.win_rate_pct}%`
+        : undefined;
 
-  const generateMutation = useMutation({
-    mutationFn: () =>
-      gamingHubApi.generateRoutine(accessToken!, {
-        game_slug: selectedGame,
-        target_role: selectedRole,
-        available_minutes: availableMinutes,
-        focus_areas: selectedFocusAreas,
-      }),
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['coaching-routines'] });
-      setSelectedPlanId(data.routine.id);
-      setViewMode('active');
+      const res = await gamingHubApi.sendCoachChatMessage({
+        game_slug: activeGame?.slug ?? selectedGameSlug,
+        game_name: activeGame?.full_name ?? 'Valorant',
+        message: promptText,
+        current_rank: coachProgress.currentRank,
+        target_rank: coachProgress.targetRank,
+        linked_stats_summary: linkedSummary,
+        image_base64: attachedImage?.base64,
+        mime_type: attachedImage?.mimeType,
+        locale,
+      });
+      await incrementDailyCoachChat();
+      return { promptText, answer: res.answer, hadImage: Boolean(attachedImage) };
+    },
+    onSuccess: ({ answer }) => {
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          id: `coach-${Date.now()}`,
+          role: 'coach',
+          text: answer.reply,
+          answer,
+        },
+      ]);
+      setAttachedImage(null);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     },
     onError: (err) => {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Error');
+      const msg = err instanceof Error ? err.message : 'Error';
+      if (msg === 'CHAT_LIMIT') return;
+      Alert.alert('Error', msg);
     },
   });
 
-  const toggleExerciseMutation = useMutation({
-    mutationFn: ({ exerciseId, nextState }: { exerciseId: string; nextState: boolean }) =>
-      gamingHubApi.toggleRoutineExercise(accessToken!, exerciseId, nextState),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['coaching-routines'] });
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    },
-  });
-
-  const savedRoutines = routinesQuery.data?.routines ?? [];
-  const activeSavedPlan: SavedRoutinePlanRecord | undefined = useMemo(() => {
-    if (selectedPlanId) {
-      const exact = savedRoutines.find((r) => r.id === selectedPlanId);
-      if (exact) return exact;
+  function handleSendChat(overrideText?: string) {
+    const text = (overrideText ?? chatInput).trim();
+    if (!text) return;
+    if (chatLimitReached) {
+      setProLimitOpen(true);
+      return;
     }
-    return savedRoutines.find((r) => r.plan_status === 'active') ?? savedRoutines[0];
-  }, [savedRoutines, selectedPlanId]);
-
-  function toggleFocusArea(key: string) {
-    setSelectedFocusAreas((current) =>
-      current.includes(key) ? current.filter((item) => item !== key) : [...current, key].slice(0, 3),
-    );
+    setChatMessages((prev) => [
+      ...prev,
+      {
+        id: `user-${Date.now()}`,
+        role: 'user',
+        text,
+        hasScreenshot: Boolean(attachedImage),
+      },
+    ]);
+    setChatInput('');
+    chatMutation.mutate(text);
   }
 
-  function handleStartOrToggleTimer(exerciseId: string, durationMinutes: number) {
+  async function handleAttachScreenshot() {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        setAttachedImage({ base64: 'ZGVtby1zY3JlZW5zaG90', mimeType: 'image/jpeg' });
+        return;
+      }
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.6,
+        base64: true,
+      });
+      if (!picked.canceled && picked.assets[0]?.base64) {
+        setAttachedImage({
+          base64: picked.assets[0].base64,
+          mimeType: picked.assets[0].mimeType || 'image/jpeg',
+        });
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      }
+    } catch {
+      setAttachedImage({ base64: 'ZGVtby1zY3JlZW5zaG90', mimeType: 'image/jpeg' });
+    }
+  }
+
+  async function handleCopyCode(id: string, code: string) {
+    await Clipboard.setStringAsync(code);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    setCopiedCodeId(id);
+    setTimeout(() => setCopiedCodeId(null), 1800);
+  }
+
+  function handleCycleRankGoal() {
+    const idx = RANK_GOALS.findIndex((r) => r.current === coachProgress.currentRank);
+    const next = RANK_GOALS[(idx + 1) % RANK_GOALS.length]!;
+    updateCoachSettings({ currentRank: next.current, targetRank: next.target }).catch(() => {});
+    Haptics.selectionAsync().catch(() => {});
+  }
+
+  function startOrToggleExerciseTimer(exerciseId: string, minutes: number) {
     if (activeTimerExerciseId === exerciseId) {
       setTimerRunning((prev) => !prev);
       return;
     }
     setActiveTimerExerciseId(exerciseId);
-    setTimerSecondsLeft(durationMinutes * 60);
+    setTimerSecondsLeft(minutes * 60);
     setTimerRunning(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
   }
 
-  function handleResetTimer(exerciseId: string, durationMinutes: number) {
-    setActiveTimerExerciseId(exerciseId);
-    setTimerSecondsLeft(durationMinutes * 60);
-    setTimerRunning(false);
+  function handleCompleteRoutine() {
+    if (!activeRoutine) return;
+    recordCoachMinutes(
+      activeRoutine.available_minutes,
+      activeRoutine.plan_title,
+      activeRoutine.game_name,
+    ).catch(() => {});
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    Alert.alert(
+      `🔥 +${activeRoutine.available_minutes} min`,
+      `${activeRoutine.plan_title} registrada en tu Progreso semanal.`,
+    );
   }
 
-  const isGenerating = accessToken ? generateMutation.isPending : previewMutation.isPending;
-  const sampleBlocks = locale === 'en' ? SAMPLE_TIMELINE_EN : SAMPLE_TIMELINE_ES;
+  const practiceCodes = practiceCodesQuery.data?.codes ?? [];
+  const quickPrompts = practiceCodesQuery.data?.quick_prompts ?? [];
+  const weeklyPct = Math.min(
+    100,
+    Math.round((coachProgress.weeklyMinutesCompleted / coachProgress.weeklyGoalMinutes) * 100),
+  );
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
@@ -185,567 +341,651 @@ export function CoachScreen() {
         contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
-            refreshing={routinesQuery.isRefetching}
+            refreshing={practiceCodesQuery.isRefetching}
             onRefresh={() => {
-              if (accessToken) routinesQuery.refetch();
+              practiceCodesQuery.refetch();
             }}
             tintColor={theme.accent}
           />
         }>
-        <SectionHeader title={t('coach.title')} subtitle={t('coach.subtitle')} />
-
-        {accessToken ? (
-          <View
-            style={[
-              styles.segmentBar,
-              { backgroundColor: theme.backgroundElement, borderColor: theme.border },
-            ]}>
-            <Pressable
-              onPress={() => setViewMode('active')}
-              style={[
-                styles.segmentItem,
-                viewMode === 'active' && {
-                  backgroundColor: theme.backgroundSelected,
-                  borderColor: theme.accentBorder,
-                  borderWidth: 1,
-                },
-              ]}>
-              <Text
-                style={[
-                  styles.segmentLabel,
-                  { color: viewMode === 'active' ? theme.text : theme.textMuted },
-                ]}>
-                {t('coach.tabSession')}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => setViewMode('history')}
-              style={[
-                styles.segmentItem,
-                viewMode === 'history' && {
-                  backgroundColor: theme.backgroundSelected,
-                  borderColor: theme.accentBorder,
-                  borderWidth: 1,
-                },
-              ]}>
-              <Text
-                style={[
-                  styles.segmentLabel,
-                  { color: viewMode === 'history' ? theme.text : theme.textMuted },
-                ]}>
-                {t('coach.tabHistory')} ({savedRoutines.length})
-              </Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        {viewMode === 'history' && accessToken ? (
-          routinesQuery.isLoading ? (
-            <MatchListSkeleton rows={3} />
-          ) : savedRoutines.length === 0 ? (
-            <AthetiksCard>
-              <Text style={[styles.rowPrimary, { color: theme.text }]}>
-                {t('coach.noHistoryTitle')}
-              </Text>
-              <Text style={[styles.bodyMuted, { color: theme.textSecondary }]}>
-                {t('coach.noHistoryBody')}
-              </Text>
-            </AthetiksCard>
-          ) : (
+        <SectionHeader
+          title={t('coach.title')}
+          subtitle={t('coach.subtitle')}
+          rightSlot={
             <View
               style={[
-                styles.groupedList,
-                { backgroundColor: theme.backgroundCard, borderColor: theme.border },
+                styles.streakBadge,
+                { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder },
               ]}>
-              {savedRoutines.map((plan, index) => {
-                const completedCount = plan.exercises.filter((e) => e.is_completed).length;
+              <Text style={[styles.streakBadgeText, { color: theme.accentBright }]}>
+                🔥 {coachProgress.streakDays}d
+              </Text>
+            </View>
+          }
+        />
+
+        {/* 3-Tab Broadcast Segmented Control: Rutina | Chat Coach | Progreso */}
+        <View
+          style={[
+            styles.segmentBar,
+            { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+          ]}>
+          {(
+            [
+              { key: 'routine', label: t('coach.tabRoutine') },
+              { key: 'chat', label: t('coach.tabChat') },
+              { key: 'progress', label: t('coach.tabProgress') },
+            ] as const
+          ).map((item) => {
+            const active = tab === item.key;
+            return (
+              <Pressable
+                key={item.key}
+                onPress={() => {
+                  setTab(item.key);
+                  Haptics.selectionAsync().catch(() => {});
+                }}
+                style={[
+                  styles.segmentItem,
+                  active && {
+                    backgroundColor: theme.backgroundSelected,
+                    borderColor: theme.accentBorder,
+                    borderWidth: 1,
+                  },
+                ]}>
+                <Text
+                  style={[
+                    styles.segmentLabel,
+                    { color: active ? theme.text : theme.textMuted },
+                  ]}
+                  numberOfLines={1}>
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Horizontal Game Selector */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipRow}>
+          {sortedGames.slice(0, 10).map((game) => {
+            const selected = selectedGameSlug === game.slug;
+            const gameColor = getGameAccentColor(game.slug);
+            return (
+              <Pressable
+                key={game.id}
+                onPress={() => setSelectedGameSlug(game.slug)}
+                style={[
+                  styles.filterPill,
+                  {
+                    backgroundColor: selected ? theme.accent : theme.backgroundCard,
+                    borderColor: selected ? theme.accent : theme.border,
+                  },
+                ]}>
+                <View
+                  style={[
+                    styles.chipDot,
+                    { backgroundColor: selected ? theme.accentContrast : gameColor },
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.filterText,
+                    { color: selected ? theme.accentContrast : theme.textSecondary },
+                  ]}>
+                  {game.full_name}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        {/* TAB 1: RUTINA */}
+        {tab === 'routine' ? (
+          <View style={styles.sectionStack}>
+            {/* Coach Smart Diagnosis Card */}
+            <AthetiksCard highlighted style={styles.card}>
+              <View style={styles.rowBetween}>
+                <Text style={[styles.eyebrow, { color: theme.accentBright }]}>
+                  ✦ {t('coach.diagnosisTitle')}
+                </Text>
+                <Pressable
+                  onPress={handleCycleRankGoal}
+                  style={[
+                    styles.rankGoalPill,
+                    { backgroundColor: theme.backgroundElevated, borderColor: theme.border },
+                  ]}>
+                  <Text style={[styles.rankGoalText, { color: theme.text }]}>
+                    {coachProgress.currentRank} → {coachProgress.targetRank}
+                  </Text>
+                </Pressable>
+              </View>
+              <Text style={[styles.diagnosisBody, { color: theme.textSecondary }]}>
+                {matchingLinkedAccount
+                  ? `Cuenta vinculada (${matchingLinkedAccount.handle}): ${matchingLinkedAccount.rank_label} · K/D ${matchingLinkedAccount.kd_ratio} · WR ${matchingLinkedAccount.win_rate_pct}%. Prioridad hoy: consistencia en primer duelo.`
+                  : `Meta activa en ${activeGame?.full_name ?? 'Esports'}: ${coachProgress.currentRank} → ${coachProgress.targetRank}. Elige un bloque rápido abajo para activar tu sesión.`}
+              </Text>
+            </AthetiksCard>
+
+            {/* 3 Quick-Mode Buttons (1-Tap) */}
+            <View style={styles.quickModeRow}>
+              {(
+                [
+                  {
+                    mode: 'warmup_15' as const,
+                    icon: '⚡',
+                    title: t('coach.modeWarmup'),
+                    sub: t('coach.modeWarmupSub'),
+                  },
+                  {
+                    mode: 'full_45' as const,
+                    icon: '🎯',
+                    title: t('coach.modeFull'),
+                    sub: t('coach.modeFullSub'),
+                  },
+                  {
+                    mode: 'anti_tilt_10' as const,
+                    icon: '🧠',
+                    title: t('coach.modeAntiTilt'),
+                    sub: t('coach.modeAntiTiltSub'),
+                  },
+                ]
+              ).map((m) => {
+                const active = selectedMode === m.mode;
                 return (
-                  <View key={plan.id}>
-                    {index > 0 ? <HairlineDivider /> : null}
-                    <Pressable
-                      onPress={() => {
-                        setSelectedPlanId(plan.id);
-                        setViewMode('active');
-                      }}
-                      style={styles.historyItem}>
-                      <View style={styles.rowBetween}>
-                        <Text style={[styles.metaLabel, { color: theme.textMuted }]}>
-                          {plan.game?.full_name ?? 'Esports'} · {plan.target_role} ·{' '}
-                          {plan.available_minutes}m
-                        </Text>
-                        <Text
-                          style={[
-                            styles.statusTag,
-                            {
-                              color:
-                                plan.plan_status === 'completed'
-                                  ? theme.success
-                                  : theme.accentBright,
-                            },
-                          ]}>
-                          {plan.plan_status === 'completed'
-                            ? t('coach.completed')
-                            : plan.plan_status === 'active'
-                              ? t('coach.active')
-                              : t('coach.archived')}
-                        </Text>
-                      </View>
-                      <Text style={[styles.rowPrimary, { color: theme.text }]}>
-                        {plan.plan_title}
-                      </Text>
-                      <Text style={[styles.metaLabel, { color: theme.textMuted }]}>
-                        {completedCount}/{plan.exercises.length} {t('coach.exercises')}
-                      </Text>
-                    </Pressable>
-                  </View>
+                  <Pressable
+                    key={m.mode}
+                    onPress={() => {
+                      setSelectedMode(m.mode);
+                      quickRoutineMutation.mutate(m.mode);
+                    }}
+                    style={[
+                      styles.modeCard,
+                      {
+                        backgroundColor: active ? theme.accentSoft : theme.backgroundCard,
+                        borderColor: active ? theme.accent : theme.border,
+                      },
+                    ]}>
+                    <Text style={styles.modeEmoji}>{m.icon}</Text>
+                    <Text
+                      style={[
+                        styles.modeTitle,
+                        { color: active ? theme.accentBright : theme.text },
+                      ]}
+                      numberOfLines={2}>
+                      {m.title}
+                    </Text>
+                    <Text style={[styles.modeSub, { color: theme.textMuted }]}>{m.sub}</Text>
+                  </Pressable>
                 );
               })}
             </View>
-          )
-        ) : (
-          <>
-            <AthetiksCard style={styles.builderCard}>
-              <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>
-                {t('coach.game')}
-              </Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.horizontalChips}>
-                {(gamesQuery.data?.games ?? []).map((game) => {
-                  const active = game.slug === selectedGame;
-                  const gameColor = getGameAccentColor(game.slug);
-                  return (
-                    <Pressable
-                      key={game.id}
-                      onPress={() => {
-                        setSelectedGame(game.slug);
-                        if (game.available_roles?.[0]) {
-                          setSelectedRole(game.available_roles[0]);
-                        }
-                      }}
-                      style={[
-                        styles.filterPill,
-                        {
-                          backgroundColor: active ? theme.accent : theme.backgroundElement,
-                          borderColor: active ? theme.accent : theme.border,
-                        },
-                      ]}>
-                      <View
-                        style={[
-                          styles.chipDot,
-                          { backgroundColor: active ? theme.accentContrast : gameColor },
-                        ]}
-                      />
-                      <Text
-                        style={[
-                          styles.filterText,
-                          { color: active ? theme.accentContrast : theme.textSecondary },
-                        ]}>
-                        {game.full_name}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
 
-              {/* Wrapped Role Grid — zero right-edge clipping */}
-              <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>
-                {t('coach.role')}
-              </Text>
-              <View style={styles.chipGrid}>
-                {availableRoles.map((roleName) => {
-                  const active = selectedRole === roleName;
-                  return (
-                    <Pressable
-                      key={roleName}
-                      onPress={() => setSelectedRole(roleName)}
-                      style={[
-                        styles.filterPill,
-                        {
-                          backgroundColor: active ? theme.accent : theme.backgroundElement,
-                          borderColor: active ? theme.accent : theme.border,
-                        },
-                      ]}>
-                      <Text
-                        style={[
-                          styles.filterText,
-                          { color: active ? theme.accentContrast : theme.textSecondary },
-                        ]}>
-                        {roleName}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>
-                {t('coach.duration')}
-              </Text>
-              <View style={styles.durationRow}>
-                {[20, 30, 45, 60].map((minutes) => {
-                  const active = availableMinutes === minutes;
-                  return (
-                    <Pressable
-                      key={minutes}
-                      onPress={() => setAvailableMinutes(minutes)}
-                      style={[
-                        styles.durationButton,
-                        {
-                          backgroundColor: active ? theme.accent : theme.backgroundElement,
-                          borderColor: active ? theme.accent : theme.border,
-                        },
-                      ]}>
-                      <Text
-                        style={[
-                          styles.durationText,
-                          { color: active ? theme.accentContrast : theme.textSecondary },
-                        ]}>
-                        {minutes}m
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              <Text style={[styles.fieldLabel, { color: theme.textSecondary }]}>
-                {t('coach.focus')}
-              </Text>
-              <View style={styles.chipGrid}>
-                {FOCUS_AREA_KEYS.map((option) => {
-                  const active = selectedFocusAreas.includes(option.key);
-                  return (
-                    <Pressable
-                      key={option.key}
-                      onPress={() => toggleFocusArea(option.key)}
-                      style={[
-                        styles.filterPill,
-                        {
-                          backgroundColor: active ? theme.accent : theme.backgroundElement,
-                          borderColor: active ? theme.accent : theme.border,
-                        },
-                      ]}>
-                      <Text
-                        style={[
-                          styles.filterText,
-                          { color: active ? theme.accentContrast : theme.textSecondary },
-                        ]}>
-                        {t(option.labelKey)}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              <ActionPill
-                label={
-                  isGenerating
-                    ? t('coach.generating')
-                    : accessToken
-                      ? t('coach.generate')
-                      : t('coach.preview')
-                }
-                disabled={isGenerating}
-                onPress={() => {
-                  if (accessToken) {
-                    generateMutation.mutate();
-                  } else {
-                    previewMutation.mutate();
-                  }
-                }}
-              />
-            </AthetiksCard>
-
-            {accessToken && activeSavedPlan ? (
-              <View style={styles.planStack}>
-                <AthetiksCard highlighted>
-                  <View style={styles.rowBetween}>
-                    <Text style={[styles.metaLabel, { color: theme.accentBright }]}>
-                      {activeSavedPlan.generation_source === 'language_model'
-                        ? (activeSavedPlan.language_model_identifier ?? 'AI Coach')
-                        : 'Adaptive Engine'}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.statusTag,
-                        {
-                          color:
-                            activeSavedPlan.plan_status === 'completed'
-                              ? theme.success
-                              : theme.accentBright,
-                        },
-                      ]}>
-                      {activeSavedPlan.plan_status === 'completed'
-                        ? t('coach.completed')
-                        : t('coach.active')}
-                    </Text>
-                  </View>
-
+            {/* Active Routine Exercises + Live Timer + Practice Codes */}
+            {quickRoutineMutation.isPending && !activeRoutine ? (
+              <AthetiksCard style={styles.loadingCard}>
+                <ActivityIndicator color={theme.accent} />
+              </AthetiksCard>
+            ) : activeRoutine ? (
+              <AthetiksCard style={styles.card}>
+                <View style={styles.rowBetween}>
                   <Text style={[styles.planTitle, { color: theme.text }]}>
-                    {activeSavedPlan.plan_title}
+                    {activeRoutine.plan_title}
                   </Text>
-                  <Text style={[styles.bodyMuted, { color: theme.textSecondary }]}>
-                    {activeSavedPlan.coach_summary}
-                  </Text>
-
-                  {(() => {
-                    const total = activeSavedPlan.exercises.length || 1;
-                    const done = activeSavedPlan.exercises.filter((e) => e.is_completed).length;
-                    const pct = Math.round((done / total) * 100);
-                    return (
-                      <View style={{ gap: 6, paddingTop: 4 }}>
-                        <View style={styles.rowBetween}>
-                          <Text style={[styles.metaLabel, { color: theme.textMuted }]}>
-                            {t('coach.progress')}
-                          </Text>
-                          <Text style={[styles.durationText, { color: theme.text }]}>
-                            {done}/{total}
-                          </Text>
-                        </View>
-                        <View
-                          style={[
-                            styles.progressTrack,
-                            { backgroundColor: theme.backgroundElevated },
-                          ]}>
-                          <View
-                            style={[
-                              styles.progressFill,
-                              { backgroundColor: theme.success, width: `${pct}%` },
-                            ]}
-                          />
-                        </View>
-                      </View>
-                    );
-                  })()}
-
                   <View
                     style={[
-                      styles.challengeCallout,
-                      {
-                        borderColor: theme.accentBorder,
-                        backgroundColor: theme.accentSoft,
-                      },
+                      styles.durationPill,
+                      { backgroundColor: theme.backgroundElevated, borderColor: theme.border },
                     ]}>
-                    <Text style={[styles.metaLabel, { color: theme.accentBright }]}>
-                      {t('coach.nextChallenge')} · {activeSavedPlan.recommended_game_or_mode}
-                    </Text>
-                    <Text style={[styles.rowPrimary, { color: theme.text }]}>
-                      {activeSavedPlan.next_challenge_title}
-                    </Text>
-                    <Text style={[styles.bodyMuted, { color: theme.textSecondary }]}>
-                      {activeSavedPlan.next_challenge_description}
+                    <Text style={[styles.durationText, { color: theme.accentBright }]}>
+                      {activeRoutine.available_minutes}m
                     </Text>
                   </View>
-                </AthetiksCard>
+                </View>
 
-                <View
+                <Text style={[styles.bodyMuted, { color: theme.textSecondary }]}>
+                  {activeRoutine.coach_summary}
+                </Text>
+
+                <HairlineDivider />
+
+                {activeRoutine.exercises.map((ex) => {
+                  const done = Boolean(completedExerciseIds[ex.id]);
+                  const isTimerTarget = activeTimerExerciseId === ex.id;
+                  const copied = copiedCodeId === ex.id;
+
+                  return (
+                    <View
+                      key={ex.id}
+                      style={[
+                        styles.exerciseCard,
+                        {
+                          backgroundColor: theme.backgroundElevated,
+                          borderColor: done ? theme.success : theme.border,
+                        },
+                      ]}>
+                      <View style={styles.rowBetween}>
+                        <Pressable
+                          onPress={() => {
+                            setCompletedExerciseIds((prev) => ({
+                              ...prev,
+                              [ex.id]: !prev[ex.id],
+                            }));
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                          }}
+                          style={styles.exerciseCheckRow}>
+                          <View
+                            style={[
+                              styles.checkCircle,
+                              {
+                                backgroundColor: done ? theme.success : 'transparent',
+                                borderColor: done ? theme.success : theme.textMuted,
+                              },
+                            ]}>
+                            {done ? <Text style={styles.checkMark}>✓</Text> : null}
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.exerciseTitle, { color: theme.text }]}>
+                              {ex.exercise_title}
+                            </Text>
+                            <Text style={[styles.exerciseMeta, { color: theme.textMuted }]}>
+                              {ex.duration_minutes} min · {ex.recommended_tool_or_mode}
+                            </Text>
+                          </View>
+                        </Pressable>
+
+                        <Pressable
+                          onPress={() => startOrToggleExerciseTimer(ex.id, ex.duration_minutes)}
+                          style={[
+                            styles.timerPill,
+                            {
+                              backgroundColor:
+                                isTimerTarget && timerRunning
+                                  ? theme.accent
+                                  : theme.backgroundCard,
+                              borderColor: isTimerTarget ? theme.accent : theme.border,
+                            },
+                          ]}>
+                          <Text
+                            style={[
+                              styles.timerPillText,
+                              {
+                                color:
+                                  isTimerTarget && timerRunning
+                                    ? theme.accentContrast
+                                    : theme.accentBright,
+                              },
+                            ]}>
+                            {isTimerTarget
+                              ? `${timerRunning ? '❚❚ ' : '▶ '}${formatTimerSeconds(timerSecondsLeft)}`
+                              : `▶ ${ex.duration_minutes}:00`}
+                          </Text>
+                        </Pressable>
+                      </View>
+
+                      <Text style={[styles.exerciseDesc, { color: theme.textSecondary }]}>
+                        {ex.instructions_text}
+                      </Text>
+
+                      <Text style={[styles.benchmarkText, { color: theme.success }]}>
+                        Meta: {ex.target_benchmark_text}
+                      </Text>
+
+                      {ex.practice_code ? (
+                        <Pressable
+                          onPress={() => handleCopyCode(ex.id, ex.practice_code!)}
+                          style={[
+                            styles.codeStrip,
+                            { backgroundColor: theme.backgroundCard, borderColor: theme.border },
+                          ]}>
+                          <Text style={[styles.codeStripText, { color: theme.textSecondary }]} numberOfLines={1}>
+                            {t('coach.practiceCode')}: {ex.practice_code}
+                          </Text>
+                          <Text style={[styles.copyTag, { color: copied ? theme.success : theme.accentBright }]}>
+                            {copied ? `✓ ${t('common.copied')}` : t('common.copy')}
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  );
+                })}
+
+                <ActionPill
+                  label={`${t('coach.completeRoutine')} (${activeRoutine.available_minutes}m)`}
+                  onPress={handleCompleteRoutine}
+                />
+              </AthetiksCard>
+            ) : null}
+          </View>
+        ) : tab === 'chat' ? (
+          /* TAB 2: CHAT COACH + ANALISIS DE CAPTURAS */
+          <View style={styles.sectionStack}>
+            {/* Daily Quota Bar */}
+            <AthetiksCard highlighted={chatLimitReached} style={styles.quotaCard}>
+              <View style={styles.rowBetween}>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={[styles.quotaTitle, { color: theme.text }]}>
+                    {isProMember
+                      ? 'GamingHub Pro · Chat Coach ilimitado'
+                      : `${chatsUsedToday} / ${FREE_DAILY_CHATS} ${t('coach.chatQuotaLabel')}`}
+                  </Text>
+                  {!isProMember ? (
+                    <View style={[styles.barTrack, { backgroundColor: theme.backgroundElevated }]}>
+                      <View
+                        style={[
+                          styles.barFill,
+                          {
+                            width: `${Math.min(100, (chatsUsedToday / FREE_DAILY_CHATS) * 100)}%`,
+                            backgroundColor: chatLimitReached ? theme.live : theme.accent,
+                          },
+                        ]}
+                      />
+                    </View>
+                  ) : null}
+                </View>
+                {isProMember ? (
+                  <ProBadge label="PRO ∞" />
+                ) : (
+                  <Pressable
+                    onPress={() => setProLimitOpen(true)}
+                    style={[
+                      styles.upgradePill,
+                      { backgroundColor: theme.proSoft, borderColor: theme.proBorder },
+                    ]}>
+                    <Text style={[styles.upgradePillText, { color: theme.pro }]}>Pro ∞</Text>
+                  </Pressable>
+                )}
+              </View>
+            </AthetiksCard>
+
+            {/* Quick Tactical Prompts */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipRow}>
+              {quickPrompts.map((prompt) => (
+                <Pressable
+                  key={prompt}
+                  onPress={() => handleSendChat(prompt)}
                   style={[
-                    styles.groupedList,
+                    styles.promptChip,
                     { backgroundColor: theme.backgroundCard, borderColor: theme.border },
                   ]}>
-                  {activeSavedPlan.exercises.map((exercise, index) => {
-                    const isTimerTarget = activeTimerExerciseId === exercise.id;
-                    const displayedSeconds = isTimerTarget
-                      ? timerSecondsLeft
-                      : exercise.duration_minutes * 60;
+                  <Text style={[styles.promptChipText, { color: theme.textSecondary }]} numberOfLines={2}>
+                    {prompt}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
 
-                    return (
-                      <View key={exercise.id}>
-                        {index > 0 ? <HairlineDivider /> : null}
-                        <View style={styles.exerciseRow}>
-                          <Pressable
-                            onPress={() =>
-                              toggleExerciseMutation.mutate({
-                                exerciseId: exercise.id,
-                                nextState: !exercise.is_completed,
-                              })
-                            }
-                            style={styles.exerciseHeader}>
-                            <View
-                              style={[
-                                styles.checkbox,
-                                {
-                                  backgroundColor: exercise.is_completed
-                                    ? theme.success
-                                    : 'transparent',
-                                  borderColor: exercise.is_completed
-                                    ? theme.success
-                                    : theme.textMuted,
-                                },
-                              ]}>
-                              {exercise.is_completed ? (
-                                <AppIcon
-                                  name={{ ios: 'checkmark', android: 'check', web: 'check' }}
-                                  size={12}
-                                  color="#0C0E13"
-                                />
-                              ) : null}
-                            </View>
-                            <View style={{ flex: 1, gap: 2 }}>
-                              <Text
-                                style={[
-                                  styles.rowPrimary,
-                                  {
-                                    color: exercise.is_completed ? theme.textMuted : theme.text,
-                                    textDecorationLine: exercise.is_completed
-                                      ? 'line-through'
-                                      : 'none',
-                                  },
-                                ]}>
-                                {exercise.exercise_title}
-                              </Text>
-                              <Text style={[styles.metaLabel, { color: theme.textMuted }]}>
-                                {exercise.duration_minutes} min ·{' '}
-                                {exercise.recommended_tool_or_mode ?? exercise.exercise_category}
-                              </Text>
-                            </View>
-                          </Pressable>
-
-                          <Text style={[styles.bodyMuted, { color: theme.textSecondary }]}>
-                            {exercise.instructions_text}
-                          </Text>
-
-                          <View style={styles.timerRow}>
-                            <Text style={[styles.timerDigits, { color: theme.accentBright }]}>
-                              {formatTimerSeconds(displayedSeconds)}
-                            </Text>
-                            <View style={styles.timerButtons}>
-                              <Pressable
-                                onPress={() =>
-                                  handleStartOrToggleTimer(exercise.id, exercise.duration_minutes)
-                                }
-                                style={[
-                                  styles.timerBtn,
-                                  {
-                                    backgroundColor:
-                                      isTimerTarget && timerRunning
-                                        ? theme.accentSoft
-                                        : theme.backgroundElevated,
-                                    borderColor:
-                                      isTimerTarget && timerRunning
-                                        ? theme.accentBorder
-                                        : theme.border,
-                                  },
-                                ]}>
-                                <Text
-                                  style={[
-                                    styles.timerBtnText,
-                                    {
-                                      color:
-                                        isTimerTarget && timerRunning
-                                          ? theme.accentBright
-                                          : theme.text,
-                                    },
-                                  ]}>
-                                  {isTimerTarget && timerRunning
-                                    ? t('coach.pause')
-                                    : t('coach.start')}
-                                </Text>
-                              </Pressable>
-                              {isTimerTarget ? (
-                                <Pressable
-                                  onPress={() =>
-                                    handleResetTimer(exercise.id, exercise.duration_minutes)
-                                  }
-                                  style={styles.resetBtn}>
-                                  <Text style={[styles.metaLabel, { color: theme.textMuted }]}>
-                                    {t('coach.reset')}
-                                  </Text>
-                                </Pressable>
-                              ) : null}
-                            </View>
-                          </View>
-                        </View>
-                      </View>
-                    );
-                  })}
-                </View>
-              </View>
-            ) : !accessToken && previewMutation.data?.routine ? (
-              <AthetiksCard highlighted>
+            {/* Chat Feed */}
+            {chatMessages.length === 0 ? (
+              <AthetiksCard style={styles.card}>
                 <Text style={[styles.planTitle, { color: theme.text }]}>
-                  {previewMutation.data.routine.plan_title}
+                  Coach IA · {activeGame?.full_name ?? 'Esports'}
                 </Text>
                 <Text style={[styles.bodyMuted, { color: theme.textSecondary }]}>
-                  {previewMutation.data.routine.coach_summary}
+                  Toca una pregunta rápida arriba, escribe tu duda táctica o sube una captura de tu scoreboard para recibir 3 correcciones exactas.
                 </Text>
-                {previewMutation.data.routine.exercises.map((exercise, index) => (
-                  <View key={exercise.sequence_order}>
-                    {index > 0 ? <HairlineDivider /> : null}
-                    <View style={styles.timelineRow}>
-                      <View style={[styles.stepBadge, { backgroundColor: theme.accentSoft }]}>
-                        <Text style={[styles.stepBadgeText, { color: theme.accentBright }]}>
-                          0{exercise.sequence_order}
-                        </Text>
-                      </View>
-                      <View style={{ flex: 1, gap: 3 }}>
-                        <View style={styles.rowBetween}>
-                          <Text style={[styles.rowPrimary, { color: theme.text, flex: 1 }]}>
-                            {exercise.exercise_title}
-                          </Text>
-                          <Text style={[styles.durationTag, { color: theme.accentBright }]}>
-                            {exercise.duration_minutes}m
-                          </Text>
-                        </View>
-                        <Text style={[styles.bodyMuted, { color: theme.textSecondary }]}>
-                          {exercise.instructions_text}
-                        </Text>
-                      </View>
-                    </View>
-                  </View>
-                ))}
               </AthetiksCard>
             ) : (
-              /* Structured Timed Timeline Preview so Coach screen never ends in empty void */
-              <AthetiksCard>
-                <View style={styles.rowBetween}>
-                  <Text style={[styles.rowPrimary, { color: theme.text }]}>
-                    {t('coach.sampleTitle')}
-                  </Text>
-                  <Text style={[styles.durationTag, { color: theme.accentBright }]}>
-                    {availableMinutes}m
-                  </Text>
-                </View>
-                <Text style={[styles.bodyMuted, { color: theme.textSecondary }]}>
-                  {t('coach.sampleSubtitle')}
-                </Text>
-                <View style={styles.sampleList}>
-                  {sampleBlocks.map((block, index) => (
-                    <View key={block.step}>
-                      {index > 0 ? <HairlineDivider /> : null}
-                      <View style={styles.timelineRow}>
-                        <View style={[styles.stepBadge, { backgroundColor: theme.backgroundElevated }]}>
-                          <Text style={[styles.stepBadgeText, { color: theme.accentBright }]}>
-                            {block.step}
-                          </Text>
-                        </View>
-                        <View style={{ flex: 1, gap: 2 }}>
-                          <Text style={[styles.rowPrimary, { color: theme.text }]}>
-                            {block.title}
-                          </Text>
-                          <Text style={[styles.metaLabel, { color: theme.textMuted }]}>
-                            {block.mode}
-                          </Text>
-                        </View>
-                        <Text style={[styles.durationTag, { color: theme.textSecondary }]}>
-                          {block.duration}
+              <View style={styles.chatList}>
+                {chatMessages.map((msg) => (
+                  <View
+                    key={msg.id}
+                    style={[
+                      styles.bubble,
+                      msg.role === 'user'
+                        ? [styles.userBubble, { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder }]
+                        : [styles.coachBubble, { backgroundColor: theme.backgroundCard, borderColor: theme.border }],
+                    ]}>
+                    {msg.hasScreenshot ? (
+                      <Text style={[styles.screenshotTag, { color: theme.pro }]}>
+                        📷 Captura adjunta
+                      </Text>
+                    ) : null}
+                    <Text style={[styles.bubbleText, { color: theme.text }]}>{msg.text}</Text>
+                    {msg.answer?.action_bullets.map((b, idx) => (
+                      <Text key={`${msg.id}-b-${idx}`} style={[styles.bulletText, { color: theme.textSecondary }]}>
+                        • {b}
+                      </Text>
+                    ))}
+                    {msg.answer?.recommended_drill ? (
+                      <View
+                        style={[
+                          styles.drillPill,
+                          { backgroundColor: theme.backgroundElevated, borderColor: theme.border },
+                        ]}>
+                        <Text style={[styles.drillPillText, { color: theme.accentBright }]}>
+                          Drill: {msg.answer.recommended_drill}
                         </Text>
                       </View>
-                    </View>
-                  ))}
-                </View>
-              </AthetiksCard>
+                    ) : null}
+                  </View>
+                ))}
+              </View>
             )}
-          </>
+
+            {/* Composer with Screenshot Attachment */}
+            <AthetiksCard style={styles.composerCard}>
+              {attachedImage ? (
+                <View style={[styles.attachedStrip, { backgroundColor: theme.proSoft }]}>
+                  <Text style={[styles.attachedText, { color: theme.pro }]}>
+                    📷 {t('coach.screenshotAttached')}
+                  </Text>
+                  <Pressable onPress={() => setAttachedImage(null)}>
+                    <Text style={[styles.attachedText, { color: theme.pro }]}>✕</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+
+              <View style={styles.composerRow}>
+                <Pressable
+                  onPress={handleAttachScreenshot}
+                  style={[
+                    styles.attachBtn,
+                    { backgroundColor: theme.backgroundElevated, borderColor: theme.border },
+                  ]}>
+                  <AppIcon
+                    name={{ ios: 'camera.fill', android: 'photo_camera', web: 'photo_camera' }}
+                    size={17}
+                    color={attachedImage ? theme.pro : theme.textSecondary}
+                  />
+                </Pressable>
+                <TextInput
+                  value={chatInput}
+                  onChangeText={setChatInput}
+                  placeholder={t('coach.chatPlaceholder')}
+                  placeholderTextColor={theme.textMuted}
+                  style={[
+                    styles.chatInput,
+                    {
+                      backgroundColor: theme.backgroundElevated,
+                      borderColor: theme.border,
+                      color: theme.text,
+                    },
+                  ]}
+                />
+                <Pressable
+                  disabled={chatMutation.isPending}
+                  onPress={() => handleSendChat()}
+                  style={[styles.sendBtn, { backgroundColor: theme.accent }]}>
+                  {chatMutation.isPending ? (
+                    <ActivityIndicator size="small" color={theme.accentContrast} />
+                  ) : (
+                    <AppIcon
+                      name={{ ios: 'arrow.up', android: 'send', web: 'send' }}
+                      size={16}
+                      color={theme.accentContrast}
+                    />
+                  )}
+                </Pressable>
+              </View>
+            </AthetiksCard>
+          </View>
+        ) : (
+          /* TAB 3: PROGRESO */
+          <View style={styles.sectionStack}>
+            <AthetiksCard highlighted style={styles.card}>
+              <View style={styles.streakHeroRow}>
+                <Text style={[styles.streakBigNumber, { color: theme.accentBright }]}>
+                  🔥 {coachProgress.streakDays}
+                </Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.planTitle, { color: theme.text }]}>
+                    {t('coach.streakLabel')}
+                  </Text>
+                  <Text style={[styles.bodyMuted, { color: theme.textSecondary }]}>
+                    {coachProgress.weeklyMinutesCompleted} / {coachProgress.weeklyGoalMinutes} min ·{' '}
+                    {weeklyPct}%
+                  </Text>
+                </View>
+              </View>
+              <View style={[styles.barTrack, { backgroundColor: theme.backgroundElevated }]}>
+                <View
+                  style={[styles.barFill, { width: `${weeklyPct}%`, backgroundColor: theme.accent }]}
+                />
+              </View>
+              <View style={styles.goalPillRow}>
+                {[120, 180, 300].map((goal) => {
+                  const active = coachProgress.weeklyGoalMinutes === goal;
+                  return (
+                    <Pressable
+                      key={goal}
+                      onPress={() => updateCoachSettings({ weeklyGoalMinutes: goal })}
+                      style={[
+                        styles.goalPill,
+                        {
+                          backgroundColor: active ? theme.accentSoft : theme.backgroundElevated,
+                          borderColor: active ? theme.accent : theme.border,
+                        },
+                      ]}>
+                      <Text
+                        style={[
+                          styles.goalPillText,
+                          { color: active ? theme.accentBright : theme.textSecondary },
+                        ]}>
+                        {goal}m / sem
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </AthetiksCard>
+
+            {/* Recommended Practice Codes */}
+            <AthetiksCard style={styles.card}>
+              <Text style={[styles.planTitle, { color: theme.text }]}>
+                {t('coach.practiceCodesTitle')}
+              </Text>
+              {practiceCodes.map((pc) => {
+                const copied = copiedCodeId === pc.id;
+                return (
+                  <Pressable
+                    key={pc.id}
+                    onPress={() => handleCopyCode(pc.id, pc.code)}
+                    style={[
+                      styles.practiceCodeRow,
+                      { backgroundColor: theme.backgroundElevated, borderColor: theme.border },
+                    ]}>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text style={[styles.exerciseTitle, { color: theme.text }]}>{pc.title}</Text>
+                      <Text style={[styles.exerciseMeta, { color: theme.textMuted }]}>
+                        {pc.platform} · {pc.focus}
+                      </Text>
+                      <Text style={[styles.codeMono, { color: theme.accentBright }]}>{pc.code}</Text>
+                    </View>
+                    <Text style={[styles.copyTag, { color: copied ? theme.success : theme.textSecondary }]}>
+                      {copied ? `✓ ${t('common.copied')}` : t('common.copy')}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </AthetiksCard>
+
+            {/* History */}
+            <AthetiksCard style={styles.card}>
+              <Text style={[styles.planTitle, { color: theme.text }]}>
+                {t('coach.tabHistory')} ({coachProgress.history.length})
+              </Text>
+              {coachProgress.history.map((item) => (
+                <View key={item.id} style={styles.rowBetween}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.exerciseTitle, { color: theme.text }]}>{item.title}</Text>
+                    <Text style={[styles.exerciseMeta, { color: theme.textMuted }]}>
+                      {item.gameName}
+                    </Text>
+                  </View>
+                  <Text style={[styles.durationText, { color: theme.success }]}>
+                    +{item.minutes}m
+                  </Text>
+                </View>
+              ))}
+            </AthetiksCard>
+          </View>
         )}
       </ScrollView>
+
+      {/* GamingHub Pro Unlimited Coach Upsell Modal */}
+      <Modal
+        visible={proLimitOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setProLimitOpen(false)}>
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: theme.backgroundCard, borderColor: theme.proBorder },
+            ]}>
+            <ProBadge label="GAMINGHUB PRO" />
+            <Text style={[styles.modalTitle, { color: theme.text }]}>
+              {t('coach.chatLimitTitle')}
+            </Text>
+            <Text style={[styles.bodyMuted, { color: theme.textSecondary }]}>
+              {t('coach.chatLimitBody')}
+            </Text>
+            <View style={styles.modalActions}>
+              <ActionPill
+                label={t('common.cancel')}
+                variant="secondary"
+                onPress={() => setProLimitOpen(false)}
+              />
+              <ActionPill
+                label={t('settings.limitCta')}
+                variant="pro"
+                onPress={() => {
+                  setProLimitOpen(false);
+                  router.push('/profile');
+                }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: Spacing.three, gap: Spacing.three, paddingBottom: 110 },
+  content: {
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.two,
+    paddingBottom: 112,
+    gap: Spacing.three,
+  },
+  streakBadge: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+  },
+  streakBadgeText: { fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
+
   segmentBar: {
     flexDirection: 'row',
     padding: 4,
@@ -755,16 +995,14 @@ const styles = StyleSheet.create({
   },
   segmentItem: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 9,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
     borderRadius: Radius.sm,
+    alignItems: 'center',
   },
-  segmentLabel: { fontSize: 13, fontWeight: '700' },
-  builderCard: { gap: 12 },
-  fieldLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.2 },
-  chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  horizontalChips: { gap: Spacing.two, paddingVertical: 2 },
+  segmentLabel: { fontSize: 12, fontWeight: '700' },
+
+  chipRow: { gap: 8, paddingVertical: 2 },
   filterPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -774,95 +1012,208 @@ const styles = StyleSheet.create({
     borderRadius: Radius.pill,
     borderWidth: 1,
   },
-  chipDot: { width: 6, height: 6, borderRadius: 3 },
+  chipDot: { width: 7, height: 7, borderRadius: 4 },
   filterText: { fontSize: 12, fontWeight: '700' },
-  durationRow: { flexDirection: 'row', gap: Spacing.two },
-  durationButton: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
-    alignItems: 'center',
-  },
-  durationText: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  planStack: { gap: Spacing.three },
+
+  sectionStack: { gap: Spacing.three },
+  card: { padding: Spacing.three, gap: 10 },
+  loadingCard: { padding: Spacing.four, alignItems: 'center' },
   rowBetween: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: Spacing.two,
+    justifyContent: 'space-between',
+    gap: 8,
   },
-  metaLabel: { fontSize: 12, fontWeight: '600' },
-  statusTag: { fontSize: 12, fontWeight: '800' },
-  planTitle: { fontFamily: DisplayFont.bold, fontSize: 19, letterSpacing: -0.4 },
-  rowPrimary: { fontSize: 14, fontWeight: '700', letterSpacing: -0.1 },
-  bodyMuted: { fontSize: 13, lineHeight: 19 },
-  progressTrack: { height: 5, borderRadius: Radius.pill, overflow: 'hidden' },
-  progressFill: { height: '100%', borderRadius: Radius.pill },
-  challengeCallout: {
+  eyebrow: { fontSize: 11, fontWeight: '800', letterSpacing: 0.5, textTransform: 'uppercase' },
+  rankGoalPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: Radius.pill,
     borderWidth: 1,
-    paddingHorizontal: Spacing.twoHalf,
-    paddingVertical: Spacing.twoHalf,
-    borderRadius: Radius.sm,
-    gap: 4,
-    marginTop: 4,
   },
-  groupedList: {
+  rankGoalText: { fontSize: 11, fontWeight: '800' },
+  diagnosisBody: { fontSize: 12, lineHeight: 18 },
+
+  quickModeRow: { flexDirection: 'row', gap: 8 },
+  modeCard: {
+    flex: 1,
+    padding: 10,
     borderRadius: Radius.md,
-    borderCurve: 'continuous',
     borderWidth: 1,
-    overflow: 'hidden',
+    gap: 4,
   },
-  historyItem: { padding: Spacing.three, gap: 4 },
-  exerciseRow: { padding: Spacing.three, gap: 10 },
-  exerciseHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.twoHalf },
-  checkbox: {
+  modeEmoji: { fontSize: 18 },
+  modeTitle: { fontSize: 12, fontWeight: '800' },
+  modeSub: { fontSize: 10, fontWeight: '600' },
+
+  planTitle: { fontSize: 15, fontWeight: '800', flexShrink: 1 },
+  durationPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+  },
+  durationText: { fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  bodyMuted: { fontSize: 13, lineHeight: 19 },
+
+  exerciseCard: {
+    padding: 12,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    gap: 7,
+  },
+  exerciseCheckRow: { flexDirection: 'row', alignItems: 'center', gap: 9, flex: 1 },
+  checkCircle: {
     width: 22,
     height: 22,
     borderRadius: 11,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 1,
   },
-  timerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: 2,
-  },
-  timerDigits: { fontFamily: DisplayFont.bold, fontSize: 18, fontVariant: ['tabular-nums'] },
-  timerButtons: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  timerBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+  checkMark: { color: '#0C0E13', fontSize: 12, fontWeight: '900' },
+  exerciseTitle: { fontSize: 13, fontWeight: '800' },
+  exerciseMeta: { fontSize: 11, fontWeight: '600' },
+  exerciseDesc: { fontSize: 12, lineHeight: 17 },
+  benchmarkText: { fontSize: 11, fontWeight: '700' },
+  timerPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: Radius.pill,
     borderWidth: 1,
   },
-  timerBtnText: { fontSize: 12, fontWeight: '700' },
-  resetBtn: { paddingHorizontal: 8, paddingVertical: 6 },
-  sampleList: { gap: 2, paddingTop: 4 },
-  timelineRow: {
+  timerPillText: { fontSize: 11, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  codeStrip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 11,
-  },
-  stepBadge: {
-    width: 32,
-    height: 32,
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
     borderRadius: Radius.sm,
+    borderWidth: 1,
+  },
+  codeStripText: { fontSize: 11, fontFamily: 'monospace', flex: 1 },
+  copyTag: { fontSize: 11, fontWeight: '800' },
+
+  quotaCard: { padding: 13 },
+  quotaTitle: { fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  barTrack: { height: 7, borderRadius: 4, overflow: 'hidden' },
+  barFill: { height: '100%', borderRadius: 4 },
+  upgradePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+  },
+  upgradePillText: { fontSize: 11, fontWeight: '800' },
+
+  promptChip: {
+    width: 220,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+  },
+  promptChipText: { fontSize: 12, fontWeight: '600', lineHeight: 16 },
+
+  chatList: { gap: 10 },
+  bubble: {
+    padding: 13,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    gap: 6,
+  },
+  userBubble: { alignSelf: 'flex-end', maxWidth: '88%' },
+  coachBubble: { alignSelf: 'stretch' },
+  screenshotTag: { fontSize: 11, fontWeight: '800' },
+  bubbleText: { fontSize: 13, lineHeight: 19, fontWeight: '600' },
+  bulletText: { fontSize: 12, lineHeight: 18 },
+  drillPill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    marginTop: 2,
+  },
+  drillPillText: { fontSize: 11, fontWeight: '800' },
+
+  composerCard: { padding: 10, gap: 8 },
+  attachedStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Radius.sm,
+  },
+  attachedText: { fontSize: 11, fontWeight: '800' },
+  composerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  attachBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: Radius.md,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepBadgeText: {
-    fontFamily: DisplayFont.bold,
-    fontSize: 12,
-    fontVariant: ['tabular-nums'],
-  },
-  durationTag: {
-    fontFamily: DisplayFont.bold,
+  chatInput: {
+    flex: 1,
+    height: 40,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    paddingHorizontal: 12,
     fontSize: 13,
+  },
+  sendBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  streakHeroRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  streakBigNumber: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 32,
+    fontWeight: '800',
     fontVariant: ['tabular-nums'],
   },
+  goalPillRow: { flexDirection: 'row', gap: 8 },
+  goalPill: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  goalPillText: { fontSize: 11, fontWeight: '800' },
+  practiceCodeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 11,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+  },
+  codeMono: { fontSize: 12, fontWeight: '800', fontFamily: 'monospace' },
+
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.75)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Spacing.four,
+  },
+  modalCard: {
+    width: '100%',
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    padding: Spacing.four,
+    gap: 12,
+  },
+  modalTitle: { fontFamily: DisplayFont.bold, fontSize: 20, fontWeight: '800' },
+  modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 4 },
 });

@@ -4,13 +4,91 @@ import {
   ToggleRoutineExerciseSchema,
   UpdateRoutinePlanStatusSchema,
 } from '@gaminghub/shared';
+import { z } from 'zod';
 import { createUserScopedSupabaseClient } from '../../config/supabase.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { HttpError } from '../../middleware/error-handler.js';
+import {
+  answerCoachChat,
+  buildQuickRoutine,
+  FREE_DAILY_COACH_CHATS,
+  getPracticeCodesForGame,
+  getQuickPromptsForGame,
+} from './coach-chat.service.js';
 import { CoachingAgentService } from './coaching.service.js';
 import { fetchUserPerformanceSnapshot } from './performance-snapshot.service.js';
 
 export const coachingRouter = Router();
+
+const QuickRoutineSchema = z.object({
+  game_slug: z.string().min(2).max(60),
+  game_name: z.string().min(2).max(80).default('Valorant'),
+  mode: z.enum(['warmup_15', 'full_45', 'anti_tilt_10']),
+  target_role: z.string().min(2).max(60).default('Flex'),
+  current_rank: z.string().max(40).optional(),
+  target_rank: z.string().max(40).optional(),
+  locale: z.enum(['es', 'en']).default('es'),
+});
+
+const CoachChatSchema = z.object({
+  game_slug: z.string().min(2).max(60),
+  game_name: z.string().min(2).max(80).default('Valorant'),
+  message: z.string().trim().min(2).max(600),
+  current_rank: z.string().max(40).optional(),
+  target_rank: z.string().max(40).optional(),
+  linked_stats_summary: z.string().max(240).optional(),
+  image_base64: z.string().optional(),
+  mime_type: z.string().optional(),
+  locale: z.enum(['es', 'en']).default('es'),
+});
+
+coachingRouter.get('/practice-codes', (req, res) => {
+  const gameSlug = typeof req.query.game_slug === 'string' ? req.query.game_slug : 'valorant';
+  const locale = req.query.locale === 'en' ? 'en' : 'es';
+  res.json({
+    codes: getPracticeCodesForGame(gameSlug),
+    quick_prompts: getQuickPromptsForGame(gameSlug, locale),
+    free_daily_chat_limit: FREE_DAILY_COACH_CHATS,
+  });
+});
+
+coachingRouter.post('/quick-routine', (req, res, next) => {
+  try {
+    const parsed = QuickRoutineSchema.parse(req.body);
+    const routine = buildQuickRoutine({
+      gameSlug: parsed.game_slug,
+      gameName: parsed.game_name,
+      mode: parsed.mode,
+      targetRole: parsed.target_role,
+      currentRank: parsed.current_rank,
+      targetRank: parsed.target_rank,
+      locale: parsed.locale,
+    });
+    res.json({ routine });
+  } catch (err) {
+    next(err);
+  }
+});
+
+coachingRouter.post('/chat', async (req, res, next) => {
+  try {
+    const parsed = CoachChatSchema.parse(req.body);
+    const answer = await answerCoachChat({
+      gameSlug: parsed.game_slug,
+      gameName: parsed.game_name,
+      message: parsed.message,
+      currentRank: parsed.current_rank,
+      targetRank: parsed.target_rank,
+      linkedStatsSummary: parsed.linked_stats_summary,
+      imageBase64: parsed.image_base64,
+      mimeType: parsed.mime_type,
+      locale: parsed.locale,
+    });
+    res.json({ answer });
+  } catch (err) {
+    next(err);
+  }
+});
 
 const coachingService = CoachingAgentService.createFromEnv();
 

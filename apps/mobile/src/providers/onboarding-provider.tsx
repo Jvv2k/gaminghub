@@ -26,6 +26,25 @@ export interface LocalTeamRoster {
   members: Array<{ handle: string; role: string }>;
 }
 
+export interface CoachHistoryItem {
+  id: string;
+  title: string;
+  gameName: string;
+  minutes: number;
+  completedAt: string;
+}
+
+export interface CoachProgressState {
+  streakDays: number;
+  weeklyMinutesCompleted: number;
+  weeklyGoalMinutes: number;
+  dailyChatCount: number;
+  dailyChatDate: string;
+  currentRank: string;
+  targetRank: string;
+  history: CoachHistoryItem[];
+}
+
 export interface OnboardingState {
   completed: boolean;
   welcomeSoundEnabled: boolean;
@@ -36,8 +55,11 @@ export interface OnboardingState {
   localSetups: SettingPresetRecord[];
   linkedAccounts: LinkedAccountTelemetry[];
   myTeam: LocalTeamRoster;
+  coachProgress: CoachProgressState;
   profileDraft: LocalProfileDraft;
 }
+
+const TODAY_ISO = new Date().toISOString().slice(0, 10);
 
 const DEFAULT_STATE: OnboardingState = {
   completed: false,
@@ -55,6 +77,24 @@ const DEFAULT_STATE: OnboardingState = {
     members: [
       { handle: 'MateoFPS', role: 'Initiator' },
       { handle: 'SantiGG', role: 'Controller' },
+    ],
+  },
+  coachProgress: {
+    streakDays: 3,
+    weeklyMinutesCompleted: 75,
+    weeklyGoalMinutes: 180,
+    dailyChatCount: 0,
+    dailyChatDate: TODAY_ISO,
+    currentRank: 'Platino',
+    targetRank: 'Diamante',
+    history: [
+      {
+        id: 'hist-seed-1',
+        title: 'Warmup Express 15m · Valorant',
+        gameName: 'Valorant',
+        minutes: 15,
+        completedAt: new Date(Date.now() - 24 * 3600_000).toISOString(),
+      },
     ],
   },
   profileDraft: {
@@ -82,6 +122,9 @@ interface OnboardingContextValue {
   upsertLinkedAccount: (account: LinkedAccountTelemetry) => Promise<void>;
   unlinkGamingAccount: (platform: GamingPlatformId) => Promise<void>;
   updateMyTeam: (team: LocalTeamRoster) => Promise<void>;
+  recordCoachMinutes: (minutes: number, sessionTitle?: string, gameName?: string) => Promise<void>;
+  incrementDailyCoachChat: () => Promise<void>;
+  updateCoachSettings: (updates: Partial<CoachProgressState>) => Promise<void>;
 }
 
 const OnboardingContext = createContext<OnboardingContextValue | null>(null);
@@ -214,6 +257,55 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     await persist({ ...state, myTeam: team });
   }
 
+  async function recordCoachMinutes(minutes: number, sessionTitle?: string, gameName?: string) {
+    const prev = state.coachProgress ?? DEFAULT_STATE.coachProgress;
+    const nextHistory =
+      sessionTitle && gameName
+        ? [
+            {
+              id: `hist-${Date.now()}`,
+              title: sessionTitle,
+              gameName,
+              minutes,
+              completedAt: new Date().toISOString(),
+            },
+            ...(prev.history ?? []),
+          ].slice(0, 20)
+        : prev.history ?? [];
+
+    await persist({
+      ...state,
+      coachProgress: {
+        ...prev,
+        streakDays: Math.max(1, prev.streakDays),
+        weeklyMinutesCompleted: prev.weeklyMinutesCompleted + minutes,
+        history: nextHistory,
+      },
+    });
+  }
+
+  async function incrementDailyCoachChat() {
+    const prev = state.coachProgress ?? DEFAULT_STATE.coachProgress;
+    const today = new Date().toISOString().slice(0, 10);
+    const sameDay = prev.dailyChatDate === today;
+    await persist({
+      ...state,
+      coachProgress: {
+        ...prev,
+        dailyChatDate: today,
+        dailyChatCount: sameDay ? prev.dailyChatCount + 1 : 1,
+      },
+    });
+  }
+
+  async function updateCoachSettings(updates: Partial<CoachProgressState>) {
+    const prev = state.coachProgress ?? DEFAULT_STATE.coachProgress;
+    await persist({
+      ...state,
+      coachProgress: { ...prev, ...updates },
+    });
+  }
+
   function openOnboarding() {
     setModalVisible(true);
   }
@@ -234,6 +326,9 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       upsertLinkedAccount,
       unlinkGamingAccount,
       updateMyTeam,
+      recordCoachMinutes,
+      incrementDailyCoachChat,
+      updateCoachSettings,
     }),
     [state, isHydrated, modalVisible],
   );

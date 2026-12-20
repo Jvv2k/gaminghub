@@ -578,6 +578,50 @@ export interface SavedRoutinePlanRecord {
   exercises: SavedRoutineExerciseRecord[];
 }
 
+export type QuickRoutineMode = 'warmup_15' | 'full_45' | 'anti_tilt_10';
+
+export interface PracticeMapCode {
+  id: string;
+  title: string;
+  platform: string;
+  code: string;
+  focus: string;
+}
+
+export interface QuickRoutineExercise {
+  id: string;
+  sequence_order: number;
+  exercise_title: string;
+  exercise_category: string;
+  instructions_text: string;
+  duration_minutes: number;
+  target_benchmark_text: string;
+  recommended_tool_or_mode: string;
+  practice_code: string | null;
+}
+
+export interface QuickRoutinePlan {
+  id: string;
+  mode: QuickRoutineMode;
+  game_slug: string;
+  game_name: string;
+  plan_title: string;
+  coach_summary: string;
+  target_role: string;
+  available_minutes: number;
+  next_challenge_title: string;
+  next_challenge_description: string;
+  exercises: QuickRoutineExercise[];
+}
+
+export interface CoachChatReply {
+  reply: string;
+  action_bullets: string[];
+  recommended_drill: string;
+  practice_code: string | null;
+  source: 'gemini_live' | 'tactical_fallback';
+}
+
 export interface CoachingTelemetryLogRecord {
   id: string;
   routine_plan_id: string | null;
@@ -980,6 +1024,42 @@ export const gamingHubApi = {
   getCoachingTelemetry: (accessToken: string) =>
     apiRequest<{ logs: CoachingTelemetryLogRecord[] }>('/api/v1/coaching/telemetry', {
       accessToken,
+    }),
+  getCoachPracticeCodes: (gameSlug: string, locale: 'es' | 'en' = 'es') =>
+    apiRequest<{
+      codes: PracticeMapCode[];
+      quick_prompts: string[];
+      free_daily_chat_limit: number;
+    }>(
+      `/api/v1/coaching/practice-codes?game_slug=${encodeURIComponent(gameSlug)}&locale=${locale}`,
+    ),
+  generateQuickRoutine: (payload: {
+    game_slug: string;
+    game_name: string;
+    mode: QuickRoutineMode;
+    target_role: string;
+    current_rank?: string;
+    target_rank?: string;
+    locale?: 'es' | 'en';
+  }) =>
+    apiRequest<{ routine: QuickRoutinePlan }>('/api/v1/coaching/quick-routine', {
+      method: 'POST',
+      body: payload,
+    }),
+  sendCoachChatMessage: (payload: {
+    game_slug: string;
+    game_name: string;
+    message: string;
+    current_rank?: string;
+    target_rank?: string;
+    linked_stats_summary?: string;
+    image_base64?: string;
+    mime_type?: string;
+    locale?: 'es' | 'en';
+  }) =>
+    apiRequest<{ answer: CoachChatReply }>('/api/v1/coaching/chat', {
+      method: 'POST',
+      body: payload,
     }),
 
   // Push Notifications (iOS APNs / Android FCM via Expo Push)
