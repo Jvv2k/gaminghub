@@ -269,8 +269,54 @@ export interface TournamentLeaderRow {
   kda: string;
 }
 
+export interface BattleRoyaleTournamentStandingRow {
+  rank: number;
+  players_label: string;
+  org_tag: string;
+  org_name: string;
+  logo_image_address: string | null;
+  games_played: number;
+  wins: number;
+  elims: number;
+  avg_placement: string;
+  points: number;
+}
+
+export interface BattleRoyaleParticipatingTeam {
+  org_name: string;
+  short_tag: string;
+  region: string;
+  logo_image_address: string | null;
+  players: string[];
+}
+
+export interface BattleRoyaleGameBreakdown {
+  game_number: number;
+  status: 'completed' | 'live' | 'upcoming';
+  map_name: string;
+  winner_label: string | null;
+  winner_org_tag: string | null;
+  winner_elims: number | null;
+  top_fragger: string | null;
+  live_note: string | null;
+}
+
+export interface BattleRoyaleTournamentPayload {
+  squad_mode: 'Solo' | 'Dúos' | 'Tríos' | 'Escuadras';
+  lobby_size_label: string;
+  current_game_number: number;
+  total_games_count: number;
+  scoring_summary: string;
+  where_to_watch: WatchLink[];
+  player_standings: BattleRoyaleTournamentStandingRow[];
+  participating_teams: BattleRoyaleParticipatingTeam[];
+  games_breakdown: BattleRoyaleGameBreakdown[];
+}
+
 export interface TournamentDetailPayload {
   id: string;
+  tournament_format_kind?: 'head_to_head' | 'battle_royale';
+  battle_royale_tournament?: BattleRoyaleTournamentPayload | null;
   tournament_name: string;
   tier_level: string;
   prize_pool_usd: number;
@@ -1246,8 +1292,190 @@ export function buildTournamentDetail(
         leadersSeed.map((row) => ({ in_game_handle: row.handle, game_slug: game.slug })),
       );
 
+  const isBrTournament = isBattleRoyaleGameSlug(game.slug);
+
+  let brTournamentPayload: BattleRoyaleTournamentPayload | null = null;
+  if (isBrTournament) {
+    const slug = game.slug.toLowerCase();
+    const isFortnite = slug === 'fortnite';
+    const isApex = slug === 'apex-legends';
+    const isPubg = slug === 'pubg' || slug === 'pubg-mobile';
+
+    const squadMode: BattleRoyaleTournamentPayload['squad_mode'] = isFortnite
+      ? 'Dúos'
+      : isApex
+        ? 'Tríos'
+        : 'Escuadras';
+
+    const lobbySizeLabel = isFortnite
+      ? '50 Dúos'
+      : isApex
+        ? '20 Tríos'
+        : isPubg
+          ? '16 Escuadras'
+          : '12 Escuadras';
+
+    const scoringSummary = isFortnite
+      ? 'Victory Royale: +65 pts · Eliminación: +4 pts'
+      : isApex
+        ? '1er lugar: +12 pts · Eliminación: +1 pt · Match Point 50'
+        : isPubg
+          ? 'WWCD: +10 pts · Eliminación: +1 pt'
+          : 'Booyah: +12 pts · Eliminación: +1 pt';
+
+    const brEntries = isFortnite
+      ? [
+          { players: ['Peterbot', 'Pollo'], org: 'Team Falcons', tag: 'FLCN', region: 'NA / MENA', wins: 2, elims: 34, avg: '#2.8', pts: 312 },
+          { players: ['Bugha', 'Avivv'], org: 'Dignitas', tag: 'DIG', region: 'North America', wins: 1, elims: 26, avg: '#4.1', pts: 289 },
+          { players: ['Veno', 'Vico'], org: 'Karmine Corp', tag: 'KC', region: 'Europe', wins: 1, elims: 24, avg: '#4.6', pts: 271 },
+          { players: ['Clix', 'Eomzo'], org: 'NRG', tag: 'NRG', region: 'North America', wins: 1, elims: 21, avg: '#5.3', pts: 248 },
+          { players: ['MrSavage', 'Mongraal'], org: 'HEROIC', tag: 'HERO', region: 'Europe', wins: 0, elims: 19, avg: '#6.2', pts: 231 },
+          { players: ['Queasy', 'Th0masHD'], org: 'G2 Esports', tag: 'G2', region: 'Europe', wins: 0, elims: 17, avg: '#7.0', pts: 218 },
+          { players: ['Kami', 'Setty'], org: 'Team Liquid', tag: 'TL', region: 'Europe', wins: 0, elims: 15, avg: '#7.8', pts: 204 },
+          { players: ['Malibuca', 'Merstach'], org: 'Gentle Mates', tag: 'M8', region: 'Europe', wins: 0, elims: 16, avg: '#8.4', pts: 192 },
+        ]
+      : isApex
+        ? [
+            { players: ['ImperialHal', 'Zer0', 'Wxltzy'], org: 'Team Falcons', tag: 'FLCN', region: 'North America', wins: 2, elims: 38, avg: '#2.6', pts: 68 },
+            { players: ['Reps', 'Verhulst', 'Zap'], org: 'TSM', tag: 'TSM', region: 'North America', wins: 1, elims: 31, avg: '#4.0', pts: 59 },
+            { players: ['Sikezz', 'Genburten', 'Xynew'], org: 'DarkZero', tag: 'DZ', region: 'North America', wins: 1, elims: 27, avg: '#4.9', pts: 54 },
+            { players: ['YukaF', 'Lykq', 'Satuki'], org: 'Fnatic', tag: 'FNC', region: 'APAC North', wins: 1, elims: 25, avg: '#5.4', pts: 47 },
+            { players: ['Monsoon', 'Kimchi', 'Enemy'], org: 'Complexity', tag: 'COL', region: 'North America', wins: 0, elims: 22, avg: '#6.8', pts: 42 },
+            { players: ['Yanya', 'Neazul', 'Jaguares'], org: 'Team Liquid', tag: 'TL', region: 'LATAM', wins: 0, elims: 19, avg: '#7.5', pts: 38 },
+          ]
+        : [
+            { players: ['BatulinS', 'xmpl', 'Lu', 'Perfect1ks'], org: 'Twisted Minds', tag: 'TWIS', region: 'EMEA', wins: 2, elims: 41, avg: '#3.1', pts: 64 },
+            { players: ['Hakatory', 'SoseD', 'Feyerist', 'DIFX'], org: 'Natus Vincere', tag: 'NAVI', region: 'EMEA', wins: 1, elims: 35, avg: '#4.2', pts: 57 },
+            { players: ['Fexx', 'Gustav', 'jeemzz', 'curexi'], org: 'FaZe Clan', tag: 'FAZE', region: 'EMEA', wins: 1, elims: 30, avg: '#5.0', pts: 51 },
+            { players: ['Pio', 'Esther', 'Adder', 'Rex'], org: 'Gen.G', tag: 'GEN', region: 'Korea', wins: 1, elims: 26, avg: '#5.9', pts: 46 },
+            { players: ['hwinn', 'TGLTN', 'Shrimzy', 'Kickstart'], org: 'Team Falcons', tag: 'FLCN', region: 'Americas', wins: 0, elims: 24, avg: '#6.6', pts: 41 },
+            { players: ['Sparkingg', 'Haven', 'zkrakeN', 'guizeraa'], org: 'FURIA', tag: 'FUR', region: 'Brazil', wins: 0, elims: 20, avg: '#7.8', pts: 36 },
+          ];
+
+    const brLogoMap = skipExternalMedia
+      ? new Map<string, string | null>()
+      : esportsMediaResolver.getCachedOrganizationsAndWarm(
+          brEntries.map((row) => ({ short_tag: row.tag, full_name: row.org })),
+        );
+
+    const mapNames = isFortnite
+      ? ['Isla Battle Royale', 'Isla Battle Royale', 'Isla Battle Royale', 'Isla Battle Royale', 'Isla Battle Royale', 'Isla Battle Royale']
+      : isApex
+        ? ["World's Edge", "World's Edge", 'Storm Point', 'Storm Point', "World's Edge", 'Storm Point']
+        : isPubg
+          ? ['Erangel', 'Erangel', 'Miramar', 'Miramar', 'Taego', 'Erangel']
+          : ['Bermuda', 'Purgatorio', 'Alpine', 'Kalahari', 'Nexterra', 'Bermuda'];
+
+    const watchUrl = isFortnite
+      ? 'https://twitch.tv/fortnite'
+      : isApex
+        ? 'https://twitch.tv/playapex'
+        : isPubg
+          ? 'https://twitch.tv/pubg_battlegrounds'
+          : 'https://youtube.com/@FreeFireEsports';
+
+    brTournamentPayload = {
+      squad_mode: squadMode,
+      lobby_size_label: lobbySizeLabel,
+      current_game_number: 5,
+      total_games_count: 6,
+      scoring_summary: scoringSummary,
+      where_to_watch: [
+        { platform: 'Twitch', label: `Twitch · ${game.full_name} Oficial`, url: watchUrl },
+        {
+          platform: 'YouTube',
+          label: `YouTube · ${tournament.tournament_name}`,
+          url: `https://www.youtube.com/results?search_query=${encodeURIComponent(tournament.tournament_name)}`,
+        },
+      ],
+      player_standings: brEntries.map((entry, idx) => ({
+        rank: idx + 1,
+        players_label: entry.players.join(' & '),
+        org_tag: entry.tag,
+        org_name: entry.org,
+        logo_image_address: brLogoMap.get(entry.tag.toUpperCase()) ?? null,
+        games_played: 5,
+        wins: entry.wins,
+        elims: entry.elims,
+        avg_placement: entry.avg,
+        points: entry.pts,
+      })),
+      participating_teams: brEntries.map((entry) => ({
+        org_name: entry.org,
+        short_tag: entry.tag,
+        region: entry.region,
+        logo_image_address: brLogoMap.get(entry.tag.toUpperCase()) ?? null,
+        players: entry.players,
+      })),
+      games_breakdown: [
+        {
+          game_number: 1,
+          status: 'completed',
+          map_name: mapNames[0]!,
+          winner_label: brEntries[0]!.players.join(' & '),
+          winner_org_tag: brEntries[0]!.tag,
+          winner_elims: 9,
+          top_fragger: `${brEntries[0]!.players[0]} (6 elims)`,
+          live_note: null,
+        },
+        {
+          game_number: 2,
+          status: 'completed',
+          map_name: mapNames[1]!,
+          winner_label: brEntries[1]!.players.join(' & '),
+          winner_org_tag: brEntries[1]!.tag,
+          winner_elims: 7,
+          top_fragger: `${brEntries[3]!.players[0]} (5 elims)`,
+          live_note: null,
+        },
+        {
+          game_number: 3,
+          status: 'completed',
+          map_name: mapNames[2]!,
+          winner_label: brEntries[2]!.players.join(' & '),
+          winner_org_tag: brEntries[2]!.tag,
+          winner_elims: 11,
+          top_fragger: `${brEntries[2]!.players[0]} (7 elims)`,
+          live_note: null,
+        },
+        {
+          game_number: 4,
+          status: 'completed',
+          map_name: mapNames[3]!,
+          winner_label: brEntries[0]!.players.join(' & '),
+          winner_org_tag: brEntries[0]!.tag,
+          winner_elims: 8,
+          top_fragger: `${brEntries[0]!.players[1] ?? brEntries[0]!.players[0]} (5 elims)`,
+          live_note: null,
+        },
+        {
+          game_number: 5,
+          status: 'live',
+          map_name: mapNames[4]!,
+          winner_label: null,
+          winner_org_tag: null,
+          winner_elims: null,
+          top_fragger: `${brEntries[3]!.players[0]} (6 elims en vivo)`,
+          live_note: isFortnite ? 'Zona 6 · 14 dúos vivos' : 'Anillo 4 · 9 escuadras vivas',
+        },
+        {
+          game_number: 6,
+          status: 'upcoming',
+          map_name: mapNames[5]!,
+          winner_label: null,
+          winner_org_tag: null,
+          winner_elims: null,
+          top_fragger: null,
+          live_note: 'Última partida del lobby · Próximamente',
+        },
+      ],
+    };
+  }
+
   return {
     id: tournament.id,
+    tournament_format_kind: isBrTournament ? 'battle_royale' : 'head_to_head',
+    battle_royale_tournament: brTournamentPayload,
     tournament_name: tournament.tournament_name,
     tier_level: tournament.tier_level ?? 'S-Tier',
     prize_pool_usd: Number(tournament.prize_pool_united_states_dollars ?? 250000),

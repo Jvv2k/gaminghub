@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -18,12 +19,15 @@ import {
   GameBadge,
   HairlineDivider,
   LiveDot,
+  StatStrip,
+  UnderlineTabs,
 } from '@/components/athetiks/ui-primitives';
 import { DisplayFont, getGameAccentColor, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useI18n } from '@/providers/i18n-provider';
 import {
   gamingHubApi,
+  type BattleRoyaleTournamentPayload,
   type EsportsMatchSummary,
   type TournamentDetailPayload,
 } from '@/services/api';
@@ -31,6 +35,7 @@ import {
 import type { TournamentOpenRequest } from './match-detail-modal';
 
 type TournamentTab = 'standings' | 'leaders' | 'matches';
+type BrTournamentTab = 'standings' | 'teams' | 'games';
 
 function formatUsd(amount: number): string {
   return `$${amount.toLocaleString('en-US')}`;
@@ -50,10 +55,12 @@ export function TournamentDetailModal({
   const theme = useTheme();
   const { t } = useI18n();
   const [activeTab, setActiveTab] = useState<TournamentTab>('standings');
+  const [brTab, setBrTab] = useState<BrTournamentTab>('standings');
 
   useEffect(() => {
     if (visible) {
       setActiveTab('standings');
+      setBrTab('standings');
     }
   }, [request?.id, visible]);
 
@@ -118,6 +125,13 @@ export function TournamentDetailModal({
           <View style={styles.loadingState}>
             <ActivityIndicator color={theme.accent} size="large" />
           </View>
+        ) : tournament.battle_royale_tournament ? (
+          <BattleRoyaleTournamentView
+            tournament={tournament}
+            br={tournament.battle_royale_tournament}
+            activeTab={brTab}
+            onChangeTab={setBrTab}
+          />
         ) : (
           <ScrollView contentContainerStyle={styles.scrollContent}>
             {/* Hero Banner */}
@@ -509,6 +523,391 @@ function TournamentMatchesSection({
     </View>
   );
 }
+
+/**
+ * Dedicated Battle Royale Tournament Detail View (OLED Athletic Broadcast):
+ * - Header: Title + Format (Solo/Dúos/Tríos/Escuadras) + Prize + Scoring + Dónde Ver
+ * - StatStrip: Formato | Lobby | Partida | Premio
+ * - 3 Clean Underline Tabs:
+ *   1. Posiciones (jugadores/dúos/tríos/escuadras: #, Jugadores, VR, Elims, Avg, PTS)
+ *   2. Equipos (SOLO los equipos participantes y sus jugadores — sin G-P ni récords)
+ *   3. Partidas (Partida 1..N con ganador, elims, mapa, top fragger y estado en vivo)
+ */
+function BattleRoyaleTournamentView({
+  tournament,
+  br,
+  activeTab,
+  onChangeTab,
+}: {
+  tournament: TournamentDetailPayload;
+  br: BattleRoyaleTournamentPayload;
+  activeTab: BrTournamentTab;
+  onChangeTab: (tab: BrTournamentTab) => void;
+}) {
+  const theme = useTheme();
+  const { t } = useI18n();
+
+  return (
+    <ScrollView contentContainerStyle={brStyles.scrollContent}>
+      {/* Tournament Header (Pure OLED, Zero Bordered Pill Soup) */}
+      <View style={brStyles.heroBlock}>
+        <Text style={[brStyles.heroTitle, { color: theme.text }]}>
+          {tournament.tournament_name}
+        </Text>
+        <Text style={[brStyles.heroSub, { color: theme.textSecondary }]}>
+          {tournament.season_label} · {tournament.region} · {br.scoring_summary}
+        </Text>
+
+        {/* Where to Watch Quick Row */}
+        {br.where_to_watch.length > 0 ? (
+          <View style={brStyles.watchRow}>
+            {br.where_to_watch.map((link) => (
+              <Pressable
+                key={link.url}
+                onPress={() => WebBrowser.openBrowserAsync(link.url)}
+                style={[brStyles.watchBtn, { backgroundColor: theme.backgroundCard }]}>
+                <AppIcon
+                  name={{ ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }}
+                  size={13}
+                  color={theme.accent}
+                />
+                <Text style={[brStyles.watchBtnText, { color: theme.text }]} numberOfLines={1}>
+                  {link.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+      </View>
+
+      {/* Horizontal 4-Stat Broadcast Strip */}
+      <StatStrip
+        items={[
+          { label: 'Formato', value: br.squad_mode, tone: 'accent' },
+          { label: 'Lobby', value: br.lobby_size_label.split(' ')[0] ?? '50', tone: 'neutral' },
+          {
+            label: 'Partida',
+            value: `${br.current_game_number}/${br.total_games_count}`,
+            tone: 'live',
+          },
+          {
+            label: 'Premio',
+            value:
+              tournament.prize_pool_usd >= 1_000_000
+                ? `$${(tournament.prize_pool_usd / 1_000_000).toFixed(1)}M`
+                : `$${Math.round(tournament.prize_pool_usd / 1000)}K`,
+            tone: 'success',
+          },
+        ]}
+      />
+
+      {/* 3 Clean Underline Tabs: Posiciones | Equipos | Partidas */}
+      <View style={{ paddingHorizontal: Spacing.three }}>
+        <UnderlineTabs
+          items={[
+            { key: 'standings', label: 'Posiciones' },
+            { key: 'teams', label: `Equipos (${br.participating_teams.length})` },
+            { key: 'games', label: `Partidas (${br.total_games_count})` },
+          ]}
+          activeKey={activeTab}
+          onChange={onChangeTab}
+        />
+      </View>
+
+      {/* TAB 1: PLAYER / SQUAD STANDINGS (VR, ELIMS, AVG, PTS — NO W/L) */}
+      {activeTab === 'standings' ? (
+        <View>
+          <View style={[brStyles.tableHeader, { borderBottomColor: theme.separator }]}>
+            <Text style={[brStyles.th, { width: 26, color: theme.textMuted }]}>#</Text>
+            <Text style={[brStyles.th, { flex: 1, color: theme.textMuted }]}>
+              {br.squad_mode.toUpperCase()}
+            </Text>
+            <Text style={[brStyles.th, brStyles.colMini, { color: theme.textMuted }]}>VR</Text>
+            <Text style={[brStyles.th, brStyles.colMini, { color: theme.textMuted }]}>ELIMS</Text>
+            <Text style={[brStyles.th, brStyles.colAvg, { color: theme.textMuted }]}>AVG</Text>
+            <Text style={[brStyles.th, brStyles.colPts, { color: theme.textMuted }]}>PTS</Text>
+          </View>
+
+          {br.player_standings.map((row) => (
+            <View
+              key={`br-st-${row.rank}`}
+              style={[
+                brStyles.tableRow,
+                {
+                  borderBottomColor: theme.separator,
+                  backgroundColor: row.rank === 1 ? theme.backgroundElement : theme.background,
+                },
+              ]}>
+              <Text
+                style={[
+                  brStyles.rankNum,
+                  { color: row.rank === 1 ? theme.accent : theme.textSecondary },
+                ]}>
+                {row.rank}
+              </Text>
+              <View style={brStyles.playerCell}>
+                <TeamCrest tag={row.org_tag} logoUrl={row.logo_image_address} size={24} />
+                <View style={{ flex: 1, gap: 1 }}>
+                  <Text style={[brStyles.playersName, { color: theme.text }]} numberOfLines={1}>
+                    {row.players_label}
+                  </Text>
+                  <Text style={[brStyles.playersSub, { color: theme.textMuted }]} numberOfLines={1}>
+                    {row.org_name} · {row.games_played}P
+                  </Text>
+                </View>
+              </View>
+              <Text
+                style={[
+                  brStyles.tdMini,
+                  { color: row.wins > 0 ? theme.success : theme.textMuted },
+                ]}>
+                {row.wins}
+              </Text>
+              <Text style={[brStyles.tdMini, { color: theme.textSecondary }]}>{row.elims}</Text>
+              <Text style={[brStyles.tdAvg, { color: theme.textMuted }]}>{row.avg_placement}</Text>
+              <Text
+                style={[
+                  brStyles.tdPts,
+                  { color: row.rank === 1 ? theme.text : theme.textSecondary },
+                ]}>
+                {row.points}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {/* TAB 2: PARTICIPATING TEAMS ONLY (NO WIN-LOSS RECORDS!) */}
+      {activeTab === 'teams' ? (
+        <View>
+          <View style={[brStyles.tableHeader, { borderBottomColor: theme.separator }]}>
+            <Text style={[brStyles.th, { flex: 1, color: theme.textMuted }]}>
+              EQUIPOS PARTICIPANTES ({br.participating_teams.length})
+            </Text>
+            <Text style={[brStyles.th, { color: theme.textMuted }]}>REGIÓN</Text>
+          </View>
+          {br.participating_teams.map((team) => (
+            <View
+              key={`br-team-${team.short_tag}`}
+              style={[brStyles.teamRow, { borderBottomColor: theme.separator }]}>
+              <TeamCrest tag={team.short_tag} logoUrl={team.logo_image_address} size={34} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[brStyles.teamOrgName, { color: theme.text }]}>{team.org_name}</Text>
+                <Text style={[brStyles.teamRosterLine, { color: theme.textSecondary }]}>
+                  {team.players.join(' · ')}
+                </Text>
+              </View>
+              <Text style={[brStyles.teamRegion, { color: theme.textMuted }]}>{team.region}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {/* TAB 3: GAME-BY-GAME BREAKDOWN (Partida 1..6 + Winner + Elims + Live State) */}
+      {activeTab === 'games' ? (
+        <View>
+          {br.games_breakdown.map((g) => {
+            const isLive = g.status === 'live';
+            const isDone = g.status === 'completed';
+            return (
+              <View
+                key={`br-game-${g.game_number}`}
+                style={[
+                  brStyles.gameRow,
+                  {
+                    borderBottomColor: theme.separator,
+                    backgroundColor: isLive ? theme.backgroundElement : theme.background,
+                  },
+                ]}>
+                <View style={brStyles.gameTopLine}>
+                  <View style={brStyles.gameTitleWrap}>
+                    <Text style={[brStyles.gameNumTitle, { color: theme.text }]}>
+                      PARTIDA {g.game_number}
+                    </Text>
+                    <Text style={[brStyles.gameMapMeta, { color: theme.textMuted }]}>
+                      · {g.map_name}
+                    </Text>
+                  </View>
+
+                  {isLive ? (
+                    <View style={brStyles.liveInline}>
+                      <LiveDot />
+                      <Text style={[brStyles.liveInlineText, { color: theme.live }]}>
+                        {t('common.live')}
+                      </Text>
+                    </View>
+                  ) : isDone ? (
+                    <Text style={[brStyles.doneInlineText, { color: theme.textMuted }]}>
+                      {t('common.finished')}
+                    </Text>
+                  ) : (
+                    <Text style={[brStyles.doneInlineText, { color: theme.accentBright }]}>
+                      PRÓXIMA
+                    </Text>
+                  )}
+                </View>
+
+                {isDone && g.winner_label ? (
+                  <View style={brStyles.gameDetailsCol}>
+                    <View style={brStyles.gameWinnerLine}>
+                      {g.winner_org_tag ? <TeamCrest tag={g.winner_org_tag} size={20} /> : null}
+                      <Text style={[brStyles.gameWinnerText, { color: theme.text }]}>
+                        VR: {g.winner_label}
+                      </Text>
+                      {g.winner_elims != null ? (
+                        <Text style={[brStyles.gameElimsBadge, { color: theme.success }]}>
+                          {g.winner_elims} Elims
+                        </Text>
+                      ) : null}
+                    </View>
+                    {g.top_fragger ? (
+                      <Text style={[brStyles.gameSubNote, { color: theme.textSecondary }]}>
+                        Top Eliminaciones: {g.top_fragger}
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : (
+                  <View style={brStyles.gameDetailsCol}>
+                    {g.live_note ? (
+                      <Text style={[brStyles.gameSubNote, { color: theme.text }]}>
+                        {g.live_note}
+                      </Text>
+                    ) : null}
+                    {g.top_fragger ? (
+                      <Text style={[brStyles.gameSubNote, { color: theme.textSecondary }]}>
+                        Líder de eliminaciones: {g.top_fragger}
+                      </Text>
+                    ) : null}
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+const brStyles = StyleSheet.create({
+  scrollContent: { paddingBottom: 48 },
+  heroBlock: {
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.three,
+    paddingBottom: Spacing.three,
+    gap: 6,
+  },
+  heroTitle: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 32,
+    lineHeight: 34,
+    textTransform: 'uppercase',
+    letterSpacing: -0.2,
+  },
+  heroSub: { fontSize: 12, lineHeight: 17 },
+  watchRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  watchBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Radius.sm,
+  },
+  watchBtnText: { fontSize: 12, fontWeight: '700' },
+
+  tableHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    gap: 6,
+  },
+  th: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
+  colMini: { width: 34, textAlign: 'right' },
+  colAvg: { width: 36, textAlign: 'right' },
+  colPts: { width: 40, textAlign: 'right' },
+
+  tableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    gap: 6,
+  },
+  rankNum: {
+    width: 26,
+    fontFamily: DisplayFont.bold,
+    fontSize: 18,
+    fontVariant: ['tabular-nums'],
+  },
+  playerCell: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 },
+  playersName: { fontSize: 13, fontWeight: '600' },
+  playersSub: { fontSize: 11 },
+  tdMini: {
+    width: 34,
+    textAlign: 'right',
+    fontSize: 12,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  tdAvg: {
+    width: 36,
+    textAlign: 'right',
+    fontSize: 11,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  tdPts: {
+    width: 40,
+    textAlign: 'right',
+    fontFamily: DisplayFont.bold,
+    fontSize: 19,
+    fontVariant: ['tabular-nums'],
+  },
+
+  teamRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 13,
+    borderBottomWidth: 1,
+    gap: 12,
+  },
+  teamOrgName: { fontSize: 15, fontWeight: '600' },
+  teamRosterLine: { fontSize: 12 },
+  teamRegion: { fontSize: 11, fontWeight: '600' },
+
+  gameRow: {
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    gap: 8,
+  },
+  gameTopLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  gameTitleWrap: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
+  gameNumTitle: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 18,
+    letterSpacing: 0.3,
+  },
+  gameMapMeta: { fontSize: 12, fontWeight: '500' },
+  liveInline: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  liveInlineText: { fontSize: 11, fontWeight: '800', textTransform: 'uppercase' },
+  doneInlineText: { fontSize: 11, fontWeight: '700', textTransform: 'uppercase' },
+  gameDetailsCol: { gap: 4 },
+  gameWinnerLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  gameWinnerText: { fontSize: 14, fontWeight: '600', flex: 1 },
+  gameElimsBadge: { fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  gameSubNote: { fontSize: 12 },
+});
 
 const styles = StyleSheet.create({
   container: { flex: 1 },

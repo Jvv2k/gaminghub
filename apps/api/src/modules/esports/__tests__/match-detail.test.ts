@@ -72,5 +72,16 @@ describe('Esports Match Detail & Tournament Standings endpoints', () => {
     expect(detailRes.status).toBe(200);
     expect(detailRes.body.detail.match_format_kind).toBe('battle_royale');
     expect(detailRes.body.detail.battle_royale_lobby.top_standings[0].rank).toBe(1);
+
+    const tourneyRes = await request(app).get('/api/v1/esports/tournaments/tourney-fncs-global/detail');
+    expect(tourneyRes.status).toBe(200);
+    expect(tourneyRes.body.tournament.tournament_format_kind).toBe('battle_royale');
+    const brT = tourneyRes.body.tournament.battle_royale_tournament;
+    expect(brT).not.toBeNull();
+    expect(brT.squad_mode).toBe('Dúos');
+    expect(brT.player_standings.length).toBeGreaterThanOrEqual(5);
+    expect(brT.participating_teams.length).toBeGreaterThanOrEqual(5);
+    expect(brT.games_breakdown.length).toBe(6);
+    expect(brT.where_to_watch.length).toBeGreaterThanOrEqual(1);
   });
 });

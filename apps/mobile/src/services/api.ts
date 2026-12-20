@@ -246,8 +246,54 @@ export interface TournamentLeaderRow {
   kda: string;
 }
 
+export interface BattleRoyaleTournamentStandingRow {
+  rank: number;
+  players_label: string;
+  org_tag: string;
+  org_name: string;
+  logo_image_address: string | null;
+  games_played: number;
+  wins: number;
+  elims: number;
+  avg_placement: string;
+  points: number;
+}
+
+export interface BattleRoyaleParticipatingTeam {
+  org_name: string;
+  short_tag: string;
+  region: string;
+  logo_image_address: string | null;
+  players: string[];
+}
+
+export interface BattleRoyaleGameBreakdown {
+  game_number: number;
+  status: 'completed' | 'live' | 'upcoming';
+  map_name: string;
+  winner_label: string | null;
+  winner_org_tag: string | null;
+  winner_elims: number | null;
+  top_fragger: string | null;
+  live_note: string | null;
+}
+
+export interface BattleRoyaleTournamentPayload {
+  squad_mode: 'Solo' | 'Dúos' | 'Tríos' | 'Escuadras';
+  lobby_size_label: string;
+  current_game_number: number;
+  total_games_count: number;
+  scoring_summary: string;
+  where_to_watch: WatchLink[];
+  player_standings: BattleRoyaleTournamentStandingRow[];
+  participating_teams: BattleRoyaleParticipatingTeam[];
+  games_breakdown: BattleRoyaleGameBreakdown[];
+}
+
 export interface TournamentDetailPayload {
   id: string;
+  tournament_format_kind?: 'head_to_head' | 'battle_royale';
+  battle_royale_tournament?: BattleRoyaleTournamentPayload | null;
   tournament_name: string;
   tier_level: string;
   prize_pool_usd: number;
