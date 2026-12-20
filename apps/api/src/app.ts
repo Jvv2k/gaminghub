@@ -40,22 +40,24 @@ export function createApp() {
     });
   }
 
-  app.use(
-    '/api',
-    rateLimit({
-      windowMs: 60 * 1000,
-      max: 120,
-      standardHeaders: true,
-      legacyHeaders: false,
-      validate: { xForwardedForHeader: false },
-    }),
-  );
+  const isCloudflareWorker =
+    typeof globalThis === 'object' && 'WebSocketPair' in globalThis;
+
+  if (!isCloudflareWorker) {
+    app.use(
+      '/api',
+      rateLimit({
+        windowMs: 60 * 1000,
+        max: 120,
+        standardHeaders: true,
+        legacyHeaders: false,
+        validate: { xForwardedForHeader: false },
+      }),
+    );
+  }
 
   app.get('/health', (_req, res) => {
-    const runtime =
-      typeof globalThis === 'object' && 'WebSocketPair' in globalThis
-        ? 'cloudflare-workers'
-        : 'node';
+    const runtime = isCloudflareWorker ? 'cloudflare-workers' : 'node';
     res.json({
       service: 'gaminghub-api',
       status: 'ok',

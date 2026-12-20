@@ -15,10 +15,16 @@
       }
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://gaminghub-api.gaminghub-api.workers.dev"
+      }
     },
     "production": {
       "autoIncrement": true,
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://gaminghub-api.gaminghub-api.workers.dev"
+      },
       "ios": {
         "resourceClass": "m-medium"
       }
