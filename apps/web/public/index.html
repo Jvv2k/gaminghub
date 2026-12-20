@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GamingHub — Partidos, Setups Pro, Scrims y Coach IA para Esports</title>
+  <meta
+    name="description"
+    content="Sigue partidos de esports y Battle Royale en vivo, copia setups verificados de pro players, pacta scrims con veto de mapas y entrena con Coach IA. Únete a la Beta Fundadora de 14 cupos."
+  />
+  <meta property="og:title" content="GamingHub — Tu centro competitivo en el bolsillo" />
+  <meta
+    property="og:description"
+    content="Partidos H2H y Battle Royale en vivo, setups de pro players, scrims con veto de mapas y Coach IA. Solicita uno de los 14 lugares de la Beta Cerrada."
+  />
+  <meta property="og:image" content="/assets/arena-hero.jpg" />
+  <meta name="theme-color" content="#000000" />
+  <link rel="icon" type="image/png" href="/assets/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#top" aria-label="GamingHub inicio">
+        <img src="/assets/icon.png" alt="Logo GamingHub" class="brand-icon" width="32" height="32" />
+        <span class="brand-name">GamingHub</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Navegación principal">
+        <a href="#producto">Producto</a>
+        <a href="#planes">Planes</a>
+        <a href="#beta">Beta Cerrada</a>
+      </nav>
+
+      <a class="btn btn-primary btn-sm" href="#beta">Pedir acceso Beta</a>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero: Asymmetric Broadcast Opening -->
+    <section class="hero">
+      <div class="hero-media" aria-hidden="true">
+        <img src="/assets/arena-hero.jpg" alt="" class="hero-bg" />
+        <div class="hero-scrim"></div>
+      </div>
+
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="live-pill" id="hero-beta-status">
+            <span class="live-dot" aria-hidden="true"></span>
+            <span id="hero-spots-text">Beta Fundadora abierta — 14 lugares iniciales</span>
+          </div>
+
+          <h1 class="display-xl">Tu centro competitivo en el bolsillo.</h1>
+
+          <p class="hero-lead">
+            Partidos de esports y lobbies Battle Royale en vivo, configuraciones reales de pro players,
+            scrims con veto de mapas y un Coach IA que responde sobre tu rango. Todo en una interfaz negra OLED
+            hecha para jugadores serios.
+          </p>
+
+          <div class="hero-actions">
+            <a class="btn btn-primary btn-lg" href="#beta">Reservar lugar en la Beta</a>
+            <a class="btn btn-ghost btn-lg" href="#producto">Explorar la app</a>
+          </div>
+
+          <dl class="hero-facts">
+            <div>
+              <dt>Catálogo vivo</dt>
+              <dd id="fact-games">34 juegos competitivos</dd>
+            </div>
+            <div>
+              <dt>Plataformas</dt>
+              <dd>Android APK y iOS TestFlight</dd>
+            </div>
+            <div>
+              <dt>Beta Fundadora</dt>
+              <dd>GamingHub Pro gratis 14 días</dd>
+            </div>
+          </dl>
+        </div>
+
+        <!-- Live Interactive Broadcast Phone Frame -->
+        <div class="phone-stage" aria-label="Vista previa interactiva de GamingHub">
+          <div class="phone-shell">
+            <div class="phone-status">
+              <span class="tabular">22:14</span>
+              <span class="phone-brand">GAMINGHUB</span>
+              <span class="phone-signal">5G</span>
+            </div>
+
+            <div class="phone-tabs" role="tablist" aria-label="Pestañas de vista previa">
+              <button type="button" class="phone-tab is-active" role="tab" aria-selected="true" data-tab="matches">
+                Partidos
+              </button>
+              <button type="button" class="phone-tab" role="tab" aria-selected="false" data-tab="br">
+                Battle Royale
+              </button>
+              <button type="button" class="phone-tab" role="tab" aria-selected="false" data-tab="setups">
+                Setups Pro
+              </button>
+              <button type="button" class="phone-tab" role="tab" aria-selected="false" data-tab="coach">
+                Coach IA
+              </button>
+            </div>
+
+            <div class="phone-body" id="phone-body">
+              <!-- Hydrated cleanly by app.js with live API data + crisp fallback -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Supported Games Strip -->
+    <section class="games-strip" aria-label="Juegos competitivos incluidos">
+      <div class="container games-strip-inner">
+        <span class="strip-label">Cobertura activa</span>
+        <ul class="games-list">
+          <li>Valorant</li>
+          <li>Fortnite</li>
+          <li>Rainbow Six Siege</li>
+          <li>Counter-Strike 2</li>
+          <li>League of Legends</li>
+          <li>Rocket League</li>
+          <li>Apex Legends</li>
+          <li>Call of Duty</li>
+          <li>PUBG</li>
+          <li>Dota 2</li>
+          <li>+24 más</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Asymmetric Editorial Product Walkthrough -->
+    <section class="product-section" id="producto">
+      <div class="container">
+        <!-- Row 1: Matches H2H + Battle Royale + Widgets -->
+        <article class="feature-row">
+          <div class="feature-prose">
+            <h2 class="display-md">Partidos que entienden cada formato.</h2>
+            <p>
+              Un torneo de Valorant no se lee igual que una final de Fortnite. GamingHub separa automáticamente
+              cruces tácticos 5v5 de lobbies Battle Royale de 50 dúos: muestra Top 5 en vivo, partida actual,
+              eliminaciones, alineaciones y dónde ver cada transmisión sin mandarte fuera de la app al primer toque.
+            </p>
+            <ul class="feature-list">
+              <li>Estadísticas previas, en vivo y post-partido con tabla del torneo.</li>
+              <li>Widgets OLED 2x2 y 4x2 para seguir marcadores y Top 3 desde tu pantalla de inicio.</li>
+              <li>Modo Anti-Spoiler y alertas 15 minutos antes de que juegue tu equipo.</li>
+            </ul>
+          </div>
+
+          <div class="feature-visual">
+            <div class="broadcast-panel">
+              <div class="panel-head">
+                <span class="panel-title">Fortnite FNCS Major</span>
+                <span class="status-live"><span class="live-dot"></span>Partida 5 de 6</span>
+              </div>
+              <table class="br-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Dúo</th>
+                    <th class="num">VR</th>
+                    <th class="num">Elims</th>
+                    <th class="num">PTS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="num rank-lead">1</td>
+                    <td>Peterbot &amp; Pollo</td>
+                    <td class="num">2</td>
+                    <td class="num">31</td>
+                    <td class="num strong">248</td>
+                  </tr>
+                  <tr>
+                    <td class="num">2</td>
+                    <td>Acorn &amp; Cold</td>
+                    <td class="num">1</td>
+                    <td class="num">24</td>
+                    <td class="num strong">219</td>
+                  </tr>
+                  <tr>
+                    <td class="num">3</td>
+                    <td>K1nG &amp; Fazer</td>
+                    <td class="num">1</td>
+                    <td class="num">22</td>
+                    <td class="num strong">204</td>
+                  </tr>
+                  <tr>
+                    <td class="num">4</td>
+                    <td>Queasy &amp; Th0masHD</td>
+                    <td class="num">0</td>
+                    <td class="num">26</td>
+                    <td class="num strong">191</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="panel-foot">
+                <span>50 dúos en lobby · Región NA / LATAM</span>
+                <span>Widget 4x2 listo</span>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Row 2: Setups Pro & Scrims -->
+        <article class="feature-row feature-row-reverse">
+          <div class="feature-prose">
+            <h2 class="display-md">Setups de pros y scrims sin caos de Discord.</h2>
+            <p>
+              Consulta sensibilidad, eDPI, resolución, video, mouse y teclado de jugadores profesionales o comparte
+              tus propias configuraciones con la comunidad. Cuando toque entrenar en equipo, pacta una scrim,
+              haz veto de mapas oficial o rápido (2 bans y 1 pick) y coordina a tu roster desde un solo tablero.
+            </p>
+            <ul class="feature-list">
+              <li>Cálculo automático de eDPI y perfil completo del pro player con equipo y rol.</li>
+              <li>Tablero abierto de Scrims y anuncios LFT / LFP para jugadores y capitanes.</li>
+              <li>Escáner de marcador para registrar resultados sin capturar todo a mano.</li>
+            </ul>
+          </div>
+
+          <div class="feature-visual">
+            <div class="broadcast-panel">
+              <div class="panel-head">
+                <span class="panel-title">TenZ · Sentinels · Valorant</span>
+                <span class="panel-meta">Setup verificado</span>
+              </div>
+              <dl class="spec-grid">
+                <div>
+                  <dt>DPI</dt>
+                  <dd class="tabular">1600</dd>
+                </div>
+                <div>
+                  <dt>Sensibilidad</dt>
+                  <dd class="tabular">0.20</dd>
+                </div>
+                <div>
+                  <dt>eDPI</dt>
+                  <dd class="tabular strong">320</dd>
+                </div>
+                <div>
+                  <dt>Resolución</dt>
+                  <dd class="tabular">1920x1080</dd>
+                </div>
+                <div>
+                  <dt>Mouse</dt>
+                  <dd>Finalmouse ULX</dd>
+                </div>
+                <div>
+                  <dt>Teclado</dt>
+                  <dd>Wooting 60HE</dd>
+                </div>
+              </dl>
+              <div class="veto-strip">
+                <span class="veto-ban">BAN Icebox</span>
+                <span class="veto-ban">BAN Breeze</span>
+                <span class="veto-pick">PICK Ascent</span>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Row 3: Coach IA + Player Card -->
+        <article class="feature-row">
+          <div class="feature-prose">
+            <h2 class="display-md">Coach IA real y tarjeta de jugador competitiva.</h2>
+            <p>
+              Pregunta sobre una ronda, un rol o un mapa y recibe ajustes concretos con códigos de práctica para
+              Valorant, Fortnite, Aimlabs o Kovaak's. Todo vive junto a tu tarjeta de perfil con banner, bandera,
+              cuentas vinculadas (Riot, Steam, Epic, Xbox, PSN) y redes competitivas.
+            </p>
+            <ul class="feature-list">
+              <li>Rutinas guiadas de 15 o 45 minutos y modo Anti-Tilt de 10 minutos.</li>
+              <li>Perfil con insignia de equipo, cuentas conectadas y estadísticas reales.</li>
+              <li>Moderación completa de comunidad con reportes y bloqueo de usuarios.</li>
+            </ul>
+          </div>
+
+          <div class="feature-visual">
+            <div class="player-card-preview">
+              <div class="player-banner">
+                <img src="/assets/profile-banner.jpg" alt="Portada competitiva GamingHub" />
+                <div class="player-banner-scrim"></div>
+                <div class="player-identity">
+                  <img src="/assets/icon.png" alt="Avatar" class="player-avatar" width="52" height="52" />
+                  <div>
+                    <div class="player-nick-row">
+                      <strong class="player-nick">Jvv</strong>
+                      <span class="player-role">Desarrollador</span>
+                    </div>
+                    <span class="player-sub">Javier Rodríguez · MX · Valorant &amp; Fortnite</span>
+                  </div>
+                </div>
+              </div>
+              <div class="coach-snippet">
+                <div class="coach-q">“Pierdo duelos en mid en Ascent siendo duelista en Platino, ¿qué ajusto?”</div>
+                <p class="coach-a">
+                  Pide humo en Catwalk antes de cruzar, toma duelos cortos desde Tiles con compañero listo para trade
+                  y evita repetir el mismo ángulo tras la primera kill.
+                </p>
+                <div class="coach-foot">
+                  <span>Coach IA en vivo</span>
+                  <span class="tabular">Llama 3.3 70B · Edge</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Transparent Pricing -->
+    <section class="pricing-section" id="planes">
+      <div class="container">
+        <div class="section-header">
+          <h2 class="display-md">Gratis para jugar. Pro cuando quieras llevarlo más lejos.</h2>
+          <p class="section-sub">
+            Sin anuncios invasivos ni letras pequeñas. Los 14 Beta Testers Fundadores reciben acceso completo a Pro
+            sin costo durante toda la prueba cerrada.
+          </p>
+        </div>
+
+        <div class="pricing-table">
+          <div class="plan-col">
+            <div class="plan-head">
+              <h3>GamingHub Gratis</h3>
+              <div class="plan-price tabular">$0 MXN <span>/ siempre</span></div>
+            </div>
+            <ul class="plan-features">
+              <li>Partidos en vivo H2H y Battle Royale de 34 juegos</li>
+              <li>Widgets OLED y alertas personalizables con Anti-Spoiler</li>
+              <li>Hasta 10 setups personalizados + acceso total a setups pro</li>
+              <li>Scrims abiertas, veto de mapas y tablero LFT / LFP</li>
+              <li>5 consultas diarias con el Coach IA y rutinas rápidas</li>
+            </ul>
+          </div>
+
+          <div class="plan-col plan-col-pro">
+            <div class="plan-head">
+              <h3>GamingHub Pro</h3>
+              <div class="plan-price tabular">$40 MXN <span>/ mes</span></div>
+            </div>
+            <ul class="plan-features">
+              <li>Setups personalizados ilimitados con sincronización multi-juego</li>
+              <li>Consultas ilimitadas al Coach IA y escáner de marcador</li>
+              <li>Avatar y portada animados (GIF) e insignia Pro en tu tarjeta</li>
+              <li>Pago seguro vía Apple App Store o Google Play (tarjeta o PayPal)</li>
+              <li>Cancela en cualquier momento desde los ajustes de tu tienda</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Founder Beta Tester Registration -->
+    <section class="beta-section" id="beta">
+      <div class="container beta-grid">
+        <div class="beta-info">
+          <h2 class="display-lg">Únete a los 14 Beta Testers Fundadores.</h2>
+          <p>
+            Estamos cerrando la primera prueba privada en Android (Google Play Prueba Cerrada) y preparando
+            TestFlight en iOS. Buscamos jugadores reales de Valorant, Fortnite, Rainbow Six, CS2 o LoL que usen
+            la app 14 días y nos digan sin filtros qué mejorar antes del lanzamiento público.
+          </p>
+
+          <div class="beta-meter">
+            <div class="meter-row">
+              <span>Cupos de Beta Fundadora</span>
+              <strong class="tabular" id="meter-count">0 / 14 ocupados</strong>
+            </div>
+            <div class="meter-track" role="progressbar" aria-valuemin="0" aria-valuemax="14" aria-valuenow="0" id="meter-bar-wrap">
+              <div class="meter-fill" id="meter-fill" style="width: 8%;"></div>
+            </div>
+            <p class="meter-note" id="meter-note">
+              Incluye insignia de Beta Tester Fundador + GamingHub Pro gratis durante la prueba.
+            </p>
+          </div>
+        </div>
+
+        <form class="beta-form" id="beta-form" novalidate>
+          <div class="form-row">
+            <label for="email">Correo electrónico (Google Play o Apple ID)</label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              required
+              autocomplete="email"
+              placeholder="tu-correo@gmail.com"
+            />
+          </div>
+
+          <div class="form-two">
+            <div class="form-row">
+              <label for="gamertag">Nickname / Gamertag</label>
+              <input
+                id="gamertag"
+                name="gamertag"
+                type="text"
+                required
+                minlength="2"
+                maxlength="48"
+                placeholder="Ej. Jvv"
+              />
+            </div>
+
+            <div class="form-row">
+              <label for="discord_handle">Usuario de Discord</label>
+              <input
+                id="discord_handle"
+                name="discord_handle"
+                type="text"
+                maxlength="64"
+                placeholder="Ej. jvv2k"
+              />
+            </div>
+          </div>
+
+          <div class="form-two">
+            <div class="form-row">
+              <label for="platform">Celular</label>
+              <select id="platform" name="platform" required>
+                <option value="android">Android (Beta inmediata)</option>
+                <option value="ios">iOS (TestFlight)</option>
+                <option value="both">Ambos</option>
+              </select>
+            </div>
+
+            <div class="form-row">
+              <label for="primary_game">Juego principal</label>
+              <select id="primary_game" name="primary_game" required>
+                <option value="Valorant">Valorant</option>
+                <option value="Fortnite">Fortnite</option>
+                <option value="Rainbow Six Siege">Rainbow Six Siege</option>
+                <option value="Counter-Strike 2">Counter-Strike 2</option>
+                <option value="League of Legends">League of Legends</option>
+                <option value="Apex Legends">Apex Legends</option>
+                <option value="Rocket League">Rocket League</option>
+                <option value="Call of Duty">Call of Duty</option>
+                <option value="Otro">Otro juego competitivo</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <label for="rank_or_team">Rango o equipo actual (opcional)</label>
+            <input
+              id="rank_or_team"
+              name="rank_or_team"
+              type="text"
+              maxlength="80"
+              placeholder="Ej. Ascendente 2 · Equipo amateur / SoloQ"
+            />
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-lg btn-block" id="beta-submit">
+            Solicitar mi lugar en la Beta
+          </button>
+
+          <p class="form-feedback" id="form-feedback" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="/assets/icon.png" alt="GamingHub" width="24" height="24" />
+        <span>GamingHub © 2026</span>
+      </div>
+
+      <div class="footer-links">
+        <a href="https://gaminghub-api.gaminghub-api.workers.dev/legal/privacy" target="_blank" rel="noopener">
+          Política de Privacidad
+        </a>
+        <a href="https://gaminghub-api.gaminghub-api.workers.dev/legal/terms" target="_blank" rel="noopener">
+          Términos de Uso
+        </a>
+        <a href="https://gaminghub-api.gaminghub-api.workers.dev/legal/account-deletion" target="_blank" rel="noopener">
+          Eliminar Cuenta
+        </a>
+      </div>
+
+      <div class="footer-status" id="api-status">
+        <span class="status-dot-ok" aria-hidden="true"></span>
+        <span>API activa en Cloudflare Edge</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

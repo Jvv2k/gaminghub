@@ -59,4 +59,17 @@ describe('Cloudflare Workers Runtime Readiness', () => {
     expect(res.body.status).toBe('ok');
     expect(['node', 'cloudflare-workers']).toContain(res.body.runtime);
   });
+
+  it('validates beta tester applications and exposes founder beta status', async () => {
+    const app = createApp();
+    const statusRes = await request(app).get('/api/v1/beta/status');
+    expect(statusRes.status).toBe(200);
+    expect(statusRes.body.founder_cap).toBe(14);
+
+    const invalidRes = await request(app).post('/api/v1/beta/apply').send({
+      email: 'not-an-email',
+      gamertag: 'a',
+    });
+    expect(invalidRes.status).toBe(400);
+  });
 });

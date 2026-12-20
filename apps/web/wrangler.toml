@@ -1,0 +1,10 @@
+# Cloudflare Workers Static Assets — GamingHub Marketing & Beta Landing Page
+name = "gaminghub-web"
+compatibility_date = "2026-12-16"
+
+[assets]
+directory = "./public"
+not_found_handling = "single-page-application"
+
+[observability]
+enabled = true

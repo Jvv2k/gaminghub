@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import { getCloudflareAiBinding } from './config/cloudflare-ai.js';
 import { env } from './config/env.js';
 import { errorHandler } from './middleware/error-handler.js';
+import { betaRouter } from './modules/beta/beta.routes.js';
 import { coachingRouter } from './modules/coaching-agent/coaching.routes.js';
 import { competitiveSettingsRouter } from './modules/competitive-settings/settings.routes.js';
 import { esportsRouter } from './modules/esports/esports.routes.js';
@@ -74,6 +75,7 @@ export function createApp() {
     });
   });
 
+  app.use('/api/v1/beta', betaRouter);
   app.use('/api/v1/games', gamesRouter);
   app.use('/api/v1/profile', profileRouter);
   app.use('/api/v1/esports', esportsRouter);
