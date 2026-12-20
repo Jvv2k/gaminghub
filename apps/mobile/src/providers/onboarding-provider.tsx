@@ -10,9 +10,23 @@ import type {
 
 const ONBOARDING_STORAGE_KEY = 'gaminghub_onboarding_state_v1';
 
+export type ProfileStatusBadge = 'developer' | 'pro_player' | 'pro_member' | 'competitive';
+
+export interface LocalProfileSocials {
+  x: string;
+  instagram: string;
+  discord: string;
+  twitch: string;
+}
+
 export interface LocalProfileDraft {
   nickname: string;
   realName: string;
+  countryCode: string;
+  primaryGameSlug: string;
+  profileBadge: ProfileStatusBadge;
+  bio: string;
+  socials: LocalProfileSocials;
   avatarPresetColor: string;
   bannerPresetColor: string;
   avatarUri: string | null;
@@ -98,8 +112,18 @@ const DEFAULT_STATE: OnboardingState = {
     ],
   },
   profileDraft: {
-    nickname: '',
-    realName: '',
+    nickname: 'Jvv',
+    realName: 'Javier Rodríguez',
+    countryCode: 'MX',
+    primaryGameSlug: 'valorant',
+    profileBadge: 'developer',
+    bio: 'Fundador de GamingHub · Competitivo en FPS y tácticos.',
+    socials: {
+      x: 'Jvv2k',
+      instagram: 'jvv.gg',
+      discord: '@jvv',
+      twitch: 'jvv',
+    },
     avatarPresetColor: '#FF5A36',
     bannerPresetColor: '#2B1216',
     avatarUri: null,
@@ -112,7 +136,11 @@ interface OnboardingContextValue {
   isHydrated: boolean;
   modalVisible: boolean;
   openOnboarding: () => void;
-  completeOnboarding: (updates?: Partial<OnboardingState>) => Promise<void>;
+  completeOnboarding: (
+    updates?: Partial<Omit<OnboardingState, 'profileDraft'>> & {
+      profileDraft?: Partial<LocalProfileDraft>;
+    },
+  ) => Promise<void>;
   setWelcomeSoundEnabled: (enabled: boolean) => Promise<void>;
   updateFavoriteGames: (slugs: string[]) => Promise<void>;
   toggleFollowedOrg: (orgId: string) => Promise<void>;
@@ -125,6 +153,7 @@ interface OnboardingContextValue {
   recordCoachMinutes: (minutes: number, sessionTitle?: string, gameName?: string) => Promise<void>;
   incrementDailyCoachChat: () => Promise<void>;
   updateCoachSettings: (updates: Partial<CoachProgressState>) => Promise<void>;
+  updateProfileDraft: (updates: Partial<LocalProfileDraft>) => Promise<void>;
 }
 
 const OnboardingContext = createContext<OnboardingContextValue | null>(null);
@@ -143,6 +172,10 @@ async function readStoredState(): Promise<OnboardingState | null> {
       profileDraft: {
         ...DEFAULT_STATE.profileDraft,
         ...(parsed.profileDraft ?? {}),
+        socials: {
+          ...DEFAULT_STATE.profileDraft.socials,
+          ...(parsed.profileDraft?.socials ?? {}),
+        },
       },
     };
   } catch {
@@ -190,13 +223,21 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     await writeStoredState(next);
   }
 
-  async function completeOnboarding(updates?: Partial<OnboardingState>) {
+  async function completeOnboarding(
+    updates?: Partial<Omit<OnboardingState, 'profileDraft'>> & {
+      profileDraft?: Partial<LocalProfileDraft>;
+    },
+  ) {
     const next: OnboardingState = {
       ...state,
       ...(updates ?? {}),
       profileDraft: {
         ...state.profileDraft,
         ...(updates?.profileDraft ?? {}),
+        socials: {
+          ...state.profileDraft.socials,
+          ...(updates?.profileDraft?.socials ?? {}),
+        },
       },
       completed: true,
     };
@@ -306,6 +347,20 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     });
   }
 
+  async function updateProfileDraft(updates: Partial<LocalProfileDraft>) {
+    await persist({
+      ...state,
+      profileDraft: {
+        ...state.profileDraft,
+        ...updates,
+        socials: {
+          ...state.profileDraft.socials,
+          ...(updates.socials ?? {}),
+        },
+      },
+    });
+  }
+
   function openOnboarding() {
     setModalVisible(true);
   }
@@ -329,6 +384,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       recordCoachMinutes,
       incrementDailyCoachChat,
       updateCoachSettings,
+      updateProfileDraft,
     }),
     [state, isHydrated, modalVisible],
   );
