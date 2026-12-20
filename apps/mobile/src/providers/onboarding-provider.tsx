@@ -77,6 +77,8 @@ export interface OnboardingState {
   followedOrgIds: string[];
   followedPlayerIds: string[];
   favoriteMatchIds: string[];
+  blockedUsers: string[];
+  reportedItemIds: string[];
   localSetups: SettingPresetRecord[];
   linkedAccounts: LinkedAccountTelemetry[];
   myTeam: LocalTeamRoster;
@@ -102,6 +104,8 @@ const DEFAULT_STATE: OnboardingState = {
   followedOrgIds: [],
   followedPlayerIds: [],
   favoriteMatchIds: [],
+  blockedUsers: [],
+  reportedItemIds: [],
   localSetups: [],
   linkedAccounts: [],
   myTeam: {
@@ -175,6 +179,9 @@ interface OnboardingContextValue {
   updateCoachSettings: (updates: Partial<CoachProgressState>) => Promise<void>;
   updateProfileDraft: (updates: Partial<LocalProfileDraft>) => Promise<void>;
   updateNotificationPrefs: (updates: Partial<NotificationWidgetPrefs>) => Promise<void>;
+  blockUser: (handle: string) => Promise<void>;
+  unblockUser: (handle: string) => Promise<void>;
+  markItemReported: (itemId: string) => Promise<void>;
 }
 
 const OnboardingContext = createContext<OnboardingContextValue | null>(null);
@@ -394,6 +401,26 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     });
   }
 
+  async function blockUser(handle: string) {
+    const clean = handle.trim().toLowerCase();
+    if (!clean) return;
+    const prev = state.blockedUsers ?? [];
+    if (prev.includes(clean)) return;
+    await persist({ ...state, blockedUsers: [...prev, clean] });
+  }
+
+  async function unblockUser(handle: string) {
+    const clean = handle.trim().toLowerCase();
+    const prev = state.blockedUsers ?? [];
+    await persist({ ...state, blockedUsers: prev.filter((u) => u !== clean) });
+  }
+
+  async function markItemReported(itemId: string) {
+    const prev = state.reportedItemIds ?? [];
+    if (prev.includes(itemId)) return;
+    await persist({ ...state, reportedItemIds: [...prev, itemId] });
+  }
+
   function openOnboarding() {
     setModalVisible(true);
   }
@@ -419,6 +446,9 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       updateCoachSettings,
       updateProfileDraft,
       updateNotificationPrefs,
+      blockUser,
+      unblockUser,
+      markItemReported,
     }),
     [state, isHydrated, modalVisible],
   );

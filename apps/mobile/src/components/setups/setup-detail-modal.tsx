@@ -28,7 +28,9 @@ import {
 } from '@/components/athetiks/ui-primitives';
 import { DisplayFont, getGameAccentColor, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useAuth } from '@/providers/auth-provider';
 import { useI18n } from '@/providers/i18n-provider';
+import { useOnboarding } from '@/providers/onboarding-provider';
 import {
   gamingHubApi,
   resolveApiMediaUrl,
@@ -84,6 +86,8 @@ export function SetupDetailModal({
 }) {
   const theme = useTheme();
   const { t } = useI18n();
+  const { accessToken } = useAuth();
+  const { blockUser, markItemReported } = useOnboarding();
 
   const [copiedCode, setCopiedCode] = useState(false);
   const [targetConvSlug, setTargetConvSlug] = useState<string>('counter-strike-2');
@@ -628,11 +632,73 @@ export function SetupDetailModal({
                 onPress={() => onDelete(preset)}
               />
             ) : onClone ? (
-              <ActionPill
-                label={cloning ? t('settings.cloning') : t('settings.clone')}
-                disabled={cloning}
-                onPress={() => onClone(preset)}
-              />
+              <View style={{ gap: 10 }}>
+                <ActionPill
+                  label={cloning ? t('settings.cloning') : t('settings.clone')}
+                  disabled={cloning}
+                  onPress={() => onClone(preset)}
+                />
+                {!pro ? (
+                  <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 20, paddingTop: 4 }}>
+                    <Pressable
+                      onPress={() => {
+                        Alert.alert(
+                          'Reportar setup',
+                          `¿Deseas reportar "${preset.preset_title}" por contenido ofensivo o spam? Revisamos todos los reportes en menos de 24 horas.`,
+                          [
+                            { text: t('common.cancel'), style: 'cancel' },
+                            {
+                              text: t('common.report'),
+                              style: 'destructive',
+                              onPress: async () => {
+                                await markItemReported(preset.id);
+                                if (accessToken) {
+                                  gamingHubApi
+                                    .reportContent(accessToken, {
+                                      reported_entity_type: 'setting_preset',
+                                      reported_entity_id: preset.id,
+                                      reason_category: 'inappropriate_media',
+                                    })
+                                    .catch(() => {});
+                                }
+                                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+                                onClose();
+                              },
+                            },
+                          ],
+                        );
+                      }}>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: theme.textMuted }}>
+                        Reportar contenido
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        const author = preset.author_display_name || displayName;
+                        Alert.alert(
+                          `Bloquear a ${author}`,
+                          'Ocultaremos de inmediato todos los setups y publicaciones de este usuario en tu feed.',
+                          [
+                            { text: t('common.cancel'), style: 'cancel' },
+                            {
+                              text: 'Bloquear',
+                              style: 'destructive',
+                              onPress: async () => {
+                                await blockUser(author);
+                                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+                                onClose();
+                              },
+                            },
+                          ],
+                        );
+                      }}>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: theme.live }}>
+                        Bloquear usuario
+                      </Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </View>
             ) : null}
 
             {/* Pro Player Profile Claim CTA (attracts pros to create their own banner!) */}

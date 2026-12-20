@@ -59,7 +59,12 @@ export function ScrimmagesScreen() {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const { accessToken, user } = useAuth();
-  const { state: onboardingState, updateMyTeam } = useOnboarding();
+  const {
+    state: onboardingState,
+    updateMyTeam,
+    blockUser,
+    markItemReported,
+  } = useOnboarding();
 
   const [mainTab, setMainTab] = useState<ScrimsMainTab>('scrims');
   const [selectedGameSlug, setSelectedGameSlug] = useState<string | undefined>(undefined);
@@ -293,17 +298,66 @@ export function ScrimmagesScreen() {
     onError: (err) => Alert.alert('Error', err instanceof Error ? err.message : 'Error'),
   });
 
+  const blockedSet = useMemo(
+    () => new Set((onboardingState.blockedUsers ?? []).map((u) => u.toLowerCase())),
+    [onboardingState.blockedUsers],
+  );
+  const reportedSet = useMemo(
+    () => new Set(onboardingState.reportedItemIds ?? []),
+    [onboardingState.reportedItemIds],
+  );
+
   const allChallenges = challengesQuery.data?.challenges ?? [];
   const scheduledChallenges = useMemo(
     () => allChallenges.filter((c) => c.status !== 'open'),
     [allChallenges],
   );
   const openChallenges = useMemo(
-    () => allChallenges.filter((c) => c.status === 'open'),
-    [allChallenges],
+    () =>
+      allChallenges.filter(
+        (c) =>
+          c.status === 'open' &&
+          !reportedSet.has(c.id) &&
+          !blockedSet.has(c.host_team_name.trim().toLowerCase()) &&
+          !blockedSet.has(c.host_captain_handle.trim().toLowerCase()),
+      ),
+    [allChallenges, reportedSet, blockedSet],
   );
 
-  const lftListings = lftQuery.data?.listings ?? [];
+  const lftListings = useMemo(
+    () =>
+      (lftQuery.data?.listings ?? []).filter(
+        (l) =>
+          !reportedSet.has(l.id) &&
+          !blockedSet.has(l.author_handle.trim().toLowerCase()),
+      ),
+    [lftQuery.data?.listings, reportedSet, blockedSet],
+  );
+
+  function promptModerateUgc(itemId: string, authorName: string, label: string) {
+    Alert.alert(
+      'Seguridad y moderación',
+      `${label} · Tolerancia cero con contenido ofensivo o spam (revisión en <24h).`,
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: 'Reportar contenido',
+          onPress: async () => {
+            await markItemReported(itemId);
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+          },
+        },
+        {
+          text: `Bloquear a ${authorName}`,
+          style: 'destructive',
+          onPress: async () => {
+            await blockUser(authorName);
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+          },
+        },
+      ],
+    );
+  }
   const stats = statsQuery.data?.summary;
   const scrimmages = scrimmagesQuery.data?.scrimmages ?? [];
 
@@ -566,10 +620,24 @@ export function ScrimmagesScreen() {
                   <AthetiksCard key={item.id} style={styles.scrimCard}>
                     <View style={styles.rowBetween}>
                       <GameBadge name={item.game_name} slug={item.game_slug} />
-                      <View style={[styles.reliabilityPill, { backgroundColor: theme.successSoft }]}>
-                        <Text style={[styles.reliabilityText, { color: theme.success }]}>
-                          ✓ {item.host_reliability_pct}% {t('scrims.reliable')}
-                        </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <View style={[styles.reliabilityPill, { backgroundColor: theme.successSoft }]}>
+                          <Text style={[styles.reliabilityText, { color: theme.success }]}>
+                            ✓ {item.host_reliability_pct}% {t('scrims.reliable')}
+                          </Text>
+                        </View>
+                        <Pressable
+                          onPress={() =>
+                            promptModerateUgc(item.id, item.host_team_name, item.host_team_name)
+                          }
+                          hitSlop={8}
+                          accessibilityLabel="Reportar o bloquear">
+                          <AppIcon
+                            name={{ ios: 'flag', android: 'outlined_flag', web: 'outlined_flag' }}
+                            size={15}
+                            color={theme.textMuted}
+                          />
+                        </Pressable>
                       </View>
                     </View>
 
@@ -661,9 +729,21 @@ export function ScrimmagesScreen() {
                       </View>
                       <GameBadge name={item.game_name} slug={item.game_slug} />
                     </View>
-                    <Text style={[styles.reliabilityText, { color: theme.success }]}>
-                      ✓ {item.reliability_pct}%
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <Text style={[styles.reliabilityText, { color: theme.success }]}>
+                        ✓ {item.reliability_pct}%
+                      </Text>
+                      <Pressable
+                        onPress={() => promptModerateUgc(item.id, item.author_handle, item.title)}
+                        hitSlop={8}
+                        accessibilityLabel="Reportar o bloquear">
+                        <AppIcon
+                          name={{ ios: 'flag', android: 'outlined_flag', web: 'outlined_flag' }}
+                          size={15}
+                          color={theme.textMuted}
+                        />
+                      </Pressable>
+                    </View>
                   </View>
 
                   <Text style={[styles.hostTeamTitle, { color: theme.text }]}>{item.title}</Text>

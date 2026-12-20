@@ -1,7 +1,7 @@
 import * as WebBrowser from 'expo-web-browser';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Radius, Spacing } from '@/constants/theme';
+import { DisplayFont, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { API_BASE_URL } from '@/services/api';
 import { ActionPill, HairlineDivider, ProBadge } from './ui-primitives';
@@ -16,16 +16,16 @@ interface ProPaywallModalProps {
 
 const PRO_PERKS = [
   {
-    title: 'Foto de perfil animada',
-    detail: 'Sube GIFs animados con marco platino discreto en tu perfil.',
+    title: 'Setups ilimitados y comparación pro',
+    detail: 'Guarda más de 10 configuraciones personalizadas con sincronización multi-juego.',
   },
   {
-    title: 'Portada animada',
-    detail: 'Personaliza el encabezado de tu perfil con banners en movimiento.',
+    title: 'Coach IA y escáner de marcador ilimitados',
+    detail: 'Consultas tácticas diarias sin límite y análisis por visión de capturas.',
   },
   {
-    title: 'Presets ilimitados e IA prioritaria',
-    detail: 'Sincronización multi-juego y análisis extendido de tus scrimmages.',
+    title: 'Avatar y portada animados (GIF)',
+    detail: 'Personaliza tu tarjeta competitiva con medios animados e insignia Pro.',
   },
 ];
 
@@ -39,18 +39,19 @@ export function ProPaywallModal({
   onToggleSandboxPro,
 }: ProPaywallModalProps) {
   const theme = useTheme();
+  const storeName = Platform.OS === 'ios' ? 'Apple App Store' : 'Google Play';
 
   function handleStoreSubscribe() {
     Alert.alert(
-      'GamingHub Pro',
-      'En compilaciones de tienda, este botón inicia la suscripción nativa de App Store o Google Play.',
+      'GamingHub Pro · $40 MXN / mes',
+      `Las suscripciones se procesan de forma segura a través de ${storeName} (acepta tarjeta de crédito/débito y PayPal vinculados a tu cuenta de tienda).`,
     );
   }
 
   function handleRestorePurchases() {
     Alert.alert(
       'Restaurar compras',
-      'Buscando compras previas asociadas a tu cuenta de App Store o Google Play.',
+      `Verificando suscripciones previas asociadas a tu cuenta de ${storeName}.`,
     );
   }
 
@@ -67,15 +68,20 @@ export function ProPaywallModal({
               </Pressable>
             </View>
 
-            <Text style={[styles.headline, { color: theme.text }]}>
-              Perfil animado y herramientas Pro
-            </Text>
-            <Text style={[styles.subheadline, { color: theme.textSecondary }]}>
-              Desbloquea avatares y portadas en movimiento con sincronización directa en iOS y
-              Android.
-            </Text>
+            <View style={styles.priceHero}>
+              <Text style={[styles.headline, { color: theme.text }]}>
+                DESBLOQUEA GAMINGHUB PRO
+              </Text>
+              <View style={styles.priceRow}>
+                <Text style={[styles.priceValue, { color: theme.text }]}>$40 MXN</Text>
+                <Text style={[styles.pricePeriod, { color: theme.textSecondary }]}>/ mes</Text>
+              </View>
+              <Text style={[styles.subheadline, { color: theme.textSecondary }]}>
+                Pago seguro vía {storeName} (tarjeta o PayPal). Cancela cuando quieras.
+              </Text>
+            </View>
 
-            <View style={[styles.perkGroup, { backgroundColor: theme.backgroundElevated }]}>
+            <View style={[styles.perkGroup, { backgroundColor: theme.backgroundCard }]}>
               {PRO_PERKS.map((perk, index) => (
                 <View key={perk.title}>
                   {index > 0 ? <HairlineDivider /> : null}
@@ -91,7 +97,11 @@ export function ProPaywallModal({
 
             {!IS_DEV_MODE ? (
               <ActionPill
-                label={isProActive ? 'GamingHub Pro activo' : 'Suscribirme a GamingHub Pro'}
+                label={
+                  isProActive
+                    ? 'GamingHub Pro activo'
+                    : 'Suscribirme · $40 MXN / mes'
+                }
                 variant="pro"
                 disabled={isProActive}
                 onPress={handleStoreSubscribe}
@@ -103,7 +113,7 @@ export function ProPaywallModal({
                     ? 'Actualizando...'
                     : isProActive
                       ? 'Desactivar Pro (Dev Sandbox)'
-                      : 'Activar Pro (Dev Sandbox)'
+                      : 'Activar Pro · $40 MXN/mes (Dev Sandbox)'
                 }
                 variant={isProActive ? 'danger' : 'pro'}
                 disabled={isToggling}
@@ -119,20 +129,23 @@ export function ProPaywallModal({
 
             <View style={styles.legalFooter}>
               <Text style={[styles.legalDisclosure, { color: theme.textMuted }]}>
-                La suscripción se cobra a tu cuenta de Apple App Store o Google Play y se renueva
-                automáticamente salvo cancelación al menos 24 horas antes del fin del periodo en los
-                ajustes de tu tienda.
+                GamingHub Pro (mensual, $40 MXN/mes). El pago se carga a tu cuenta de {storeName}{' '}
+                al confirmar la compra y se renueva automáticamente cada mes salvo que desactives la
+                renovación al menos 24 horas antes del final del periodo actual en los ajustes de tu
+                cuenta de tienda.
               </Text>
               <View style={styles.legalLinksRow}>
                 <Pressable
                   onPress={() => WebBrowser.openBrowserAsync(`${API_BASE_URL}/legal/privacy`)}>
-                  <Text style={[styles.legalLink, { color: theme.textSecondary }]}>Privacidad</Text>
+                  <Text style={[styles.legalLink, { color: theme.textSecondary }]}>
+                    Política de Privacidad
+                  </Text>
                 </Pressable>
                 <Text style={{ color: theme.textMuted }}>·</Text>
                 <Pressable
                   onPress={() => WebBrowser.openBrowserAsync(`${API_BASE_URL}/legal/terms`)}>
                   <Text style={[styles.legalLink, { color: theme.textSecondary }]}>
-                    Términos (EULA)
+                    Términos de Uso (EULA)
                   </Text>
                 </Pressable>
               </View>
@@ -147,30 +160,47 @@ export function ProPaywallModal({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    backgroundColor: 'rgba(0, 0, 0, 0.8)',
     justifyContent: 'flex-end',
   },
   sheet: {
     borderTopLeftRadius: Radius.lg,
     borderTopRightRadius: Radius.lg,
-    borderCurve: 'continuous',
-    maxHeight: '88%',
+    maxHeight: '90%',
     paddingTop: Spacing.two,
   },
   grabber: {
     width: 38,
     height: 4,
     borderRadius: 999,
-    backgroundColor: '#52525B',
+    backgroundColor: '#3A3E47',
     alignSelf: 'center',
     marginBottom: Spacing.one,
   },
   content: { padding: Spacing.three, gap: Spacing.three, paddingBottom: Spacing.five },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   closeText: { fontSize: 14, fontWeight: '600' },
-  headline: { fontSize: 24, fontWeight: '800', letterSpacing: -0.6 },
-  subheadline: { fontSize: 14, lineHeight: 20 },
-  perkGroup: { borderRadius: Radius.md, borderCurve: 'continuous', overflow: 'hidden' },
+  priceHero: { gap: 4 },
+  headline: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 28,
+    lineHeight: 30,
+    letterSpacing: -0.2,
+  },
+  priceRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 6,
+    marginTop: 2,
+  },
+  priceValue: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 36,
+    fontVariant: ['tabular-nums'],
+  },
+  pricePeriod: { fontSize: 15, fontWeight: '600' },
+  subheadline: { fontSize: 13, lineHeight: 19 },
+  perkGroup: { borderRadius: Radius.md, overflow: 'hidden' },
   perkRow: { padding: Spacing.three, gap: 3 },
   perkTitle: { fontSize: 14, fontWeight: '700' },
   perkDetail: { fontSize: 12, lineHeight: 18 },

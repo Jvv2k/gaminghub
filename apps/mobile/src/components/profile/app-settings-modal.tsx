@@ -1,3 +1,4 @@
+import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Haptics from 'expo-haptics';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
@@ -76,6 +77,7 @@ export function AppSettingsModal({
     updateProfileDraft,
     setWelcomeSoundEnabled,
     openOnboarding,
+    unblockUser,
   } = useOnboarding();
 
   const draft = onboardingState.profileDraft;
@@ -515,20 +517,41 @@ export function AppSettingsModal({
                 disabled={authBusy}
                 onPress={handleEmailAuth}
               />
-              <View style={styles.twoCol}>
+              <View style={{ gap: 10 }}>
                 <ActionPill
-                  label="Google"
+                  label="Continuar con Google"
                   variant="secondary"
                   onPress={() => signInWithGoogle().catch((e) => Alert.alert('Google', String(e)))}
                 />
                 {Platform.OS === 'ios' ? (
-                  <ActionPill
-                    label="Apple"
-                    variant="secondary"
+                  <AppleAuthentication.AppleAuthenticationButton
+                    buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+                    buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
+                    cornerRadius={Radius.sm}
+                    style={{ width: '100%', height: 44 }}
                     onPress={() => signInWithApple().catch((e) => Alert.alert('Apple', String(e)))}
                   />
                 ) : null}
               </View>
+            </AthetiksCard>
+          ) : null}
+
+          {/* 5.5 BLOCKED USERS MANAGEMENT (Apple Guideline 1.2 UGC) */}
+          {(onboardingState.blockedUsers ?? []).length > 0 ? (
+            <AthetiksCard style={styles.sectionCard}>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                Usuarios bloqueados ({onboardingState.blockedUsers.length})
+              </Text>
+              {onboardingState.blockedUsers.map((handle) => (
+                <View key={handle} style={styles.settingsRow}>
+                  <Text style={[styles.rowLabel, { color: theme.textSecondary }]}>@{handle}</Text>
+                  <Pressable onPress={() => unblockUser(handle)}>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: theme.accentBright }}>
+                      Desbloquear
+                    </Text>
+                  </Pressable>
+                </View>
+              ))}
             </AthetiksCard>
           ) : null}
 

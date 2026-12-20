@@ -396,13 +396,20 @@ export function SettingsHubScreen() {
       return myOwnedSetups.filter(matchesFilters);
     }
 
+    const blockedSet = new Set((onboardingState.blockedUsers ?? []).map((u) => u.toLowerCase()));
+    const reportedSet = new Set(onboardingState.reportedItemIds ?? []);
+
     // All community: combine server community setups + user's local public setups
     const serverCommunity = communityPresetsQuery.data?.presets ?? [];
     const localPublic = (onboardingState.localSetups ?? [])
       .filter((s) => s.visibility_scope === 'public')
       .filter(matchesFilters);
 
-    return [...localPublic, ...serverCommunity];
+    return [...localPublic, ...serverCommunity].filter(
+      (p) =>
+        !reportedSet.has(p.id) &&
+        !blockedSet.has((p.author_display_name ?? '').trim().toLowerCase()),
+    );
   }, [
     tab,
     proPresetsQuery.data?.presets,
