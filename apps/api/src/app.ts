@@ -2,7 +2,6 @@ import cors from 'cors';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
-import { pinoHttp } from 'pino-http';
 import { env } from './config/env.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { coachingRouter } from './modules/coaching-agent/coaching.routes.js';
@@ -18,12 +17,27 @@ import { scrimmagesRouter } from './modules/scrimmages/scrimmages.routes.js';
 export function createApp() {
   const app = express();
 
+  app.set('trust proxy', 1);
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ORIGIN }));
   app.use(express.json({ limit: '8mb' }));
 
   if (env.NODE_ENV !== 'test') {
-    app.use(pinoHttp());
+    app.use((req, res, next) => {
+      const startedAt = Date.now();
+      res.on('finish', () => {
+        console.log(
+          JSON.stringify({
+            service: 'gaminghub-api',
+            method: req.method,
+            path: req.originalUrl,
+            status: res.statusCode,
+            duration_ms: Date.now() - startedAt,
+          }),
+        );
+      });
+      next();
+    });
   }
 
   app.use(
@@ -33,13 +47,19 @@ export function createApp() {
       max: 120,
       standardHeaders: true,
       legacyHeaders: false,
+      validate: { xForwardedForHeader: false },
     }),
   );
 
   app.get('/health', (_req, res) => {
+    const runtime =
+      typeof globalThis === 'object' && 'WebSocketPair' in globalThis
+        ? 'cloudflare-workers'
+        : 'node';
     res.json({
       service: 'gaminghub-api',
       status: 'ok',
+      runtime,
       ai_provider: env.AI_PROVIDER,
       timestamp: new Date().toISOString(),
     });

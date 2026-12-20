@@ -6,6 +6,8 @@ node_modules/
 dist/
 build/
 .turbo/
+.wrangler/
+.dev.vars
 
 # Expo / React Native
 .expo/

@@ -1,6 +1,9 @@
+import 'dotenv/config';
 import { createApp } from './app.js';
-import { env } from './config/env.js';
+import { env, hydrateRuntimeEnv } from './config/env.js';
 import { hybridMatchSyncService } from './modules/esports/esports.routes.js';
+
+hydrateRuntimeEnv(process.env as Record<string, unknown>);
 
 const app = createApp();
 

@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import { z } from 'zod';
 
 const EnvSchema = z.object({
@@ -21,6 +20,7 @@ const EnvSchema = z.object({
     .default('GamingHub/1.0 (https://gaminghub.app; contact@gaminghub.app)'),
   ESPORTS_SYNC_INTERVAL_MINUTES: z.coerce.number().int().min(15).max(1440).default(15),
   SYNC_ADMIN_SECRET: z.string().optional(),
+  REVENUECAT_WEBHOOK_SECRET: z.string().optional(),
   DISCORD_BOT_TOKEN: z.string().optional(),
   DISCORD_GUILD_ID: z.string().optional(),
   DISCORD_SCRIMS_CATEGORY_ID: z.string().optional(),
@@ -30,4 +30,36 @@ const EnvSchema = z.object({
   TRN_API_KEY: z.string().optional(),
 });
 
-export const env = EnvSchema.parse(process.env);
+export type AppEnv = z.infer<typeof EnvSchema>;
+
+function normalizeSource(source: Record<string, unknown>): Record<string, string | undefined> {
+  const cleaned: Record<string, string | undefined> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (typeof value === 'string') {
+      cleaned[key] = value.trim() === '' ? undefined : value;
+    }
+  }
+  return cleaned;
+}
+
+const initialProcessEnv =
+  typeof process !== 'undefined' && process.env
+    ? (process.env as Record<string, unknown>)
+    : {};
+
+export const env: AppEnv = EnvSchema.parse(normalizeSource(initialProcessEnv));
+
+export function hydrateRuntimeEnv(bindings: Record<string, unknown>): AppEnv {
+  const merged = {
+    ...normalizeSource(
+      typeof process !== 'undefined' && process.env
+        ? (process.env as Record<string, unknown>)
+        : {},
+    ),
+    ...normalizeSource(bindings),
+  };
+
+  const parsed = EnvSchema.parse(merged);
+  Object.assign(env, parsed);
+  return env;
+}

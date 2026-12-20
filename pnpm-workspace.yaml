@@ -3,6 +3,7 @@ packages:
   - "packages/*"
 allowBuilds:
   esbuild: true
+  workerd: true
 minimumReleaseAgeExclude:
   - "@expo/cli@58.1.25"
   - "@expo/metro-config@58.0.27"

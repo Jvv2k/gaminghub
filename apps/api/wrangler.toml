@@ -1,0 +1,32 @@
+# Cloudflare Workers configuration for GamingHub API
+# Free plan: 100,000 req/day + Cron Trigger every 15m + automatic HTTPS
+# Deploy: pnpm --filter @gaminghub/api cf:deploy
+#
+# Set production secrets once with:
+#   npx wrangler secret put SUPABASE_URL
+#   npx wrangler secret put SUPABASE_PUBLISHABLE_KEY
+#   npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+#   npx wrangler secret put GEMINI_API_KEY
+#   npx wrangler secret put PANDASCORE_API_KEY
+#   npx wrangler secret put LIQUIPEDIA_API_KEY
+#   npx wrangler secret put SYNC_ADMIN_SECRET
+#   npx wrangler secret put REVENUECAT_WEBHOOK_SECRET
+
+name = "gaminghub-api"
+main = "src/worker.ts"
+compatibility_date = "2026-03-01"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+
+[triggers]
+crons = ["*/15 * * * *"]
+
+[vars]
+NODE_ENV = "production"
+CORS_ORIGIN = "*"
+AI_PROVIDER = "gemini"
+GEMINI_MODEL = "gemini-2.5-flash"
+ESPORTS_SYNC_INTERVAL_MINUTES = "15"
+LIQUIPEDIA_USER_AGENT = "GamingHub/1.0 (https://gaminghub.app; contact@gaminghub.app)"
