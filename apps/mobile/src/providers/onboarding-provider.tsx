@@ -2,6 +2,8 @@ import * as SecureStore from 'expo-secure-store';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
 
+import type { SettingPresetRecord } from '@/services/api';
+
 const ONBOARDING_STORAGE_KEY = 'gaminghub_onboarding_state_v1';
 
 export interface LocalProfileDraft {
@@ -20,6 +22,7 @@ export interface OnboardingState {
   followedOrgIds: string[];
   followedPlayerIds: string[];
   favoriteMatchIds: string[];
+  localSetups: SettingPresetRecord[];
   profileDraft: LocalProfileDraft;
 }
 
@@ -30,6 +33,7 @@ const DEFAULT_STATE: OnboardingState = {
   followedOrgIds: [],
   followedPlayerIds: [],
   favoriteMatchIds: [],
+  localSetups: [],
   profileDraft: {
     nickname: '',
     realName: '',
@@ -50,6 +54,8 @@ interface OnboardingContextValue {
   updateFavoriteGames: (slugs: string[]) => Promise<void>;
   toggleFollowedOrg: (orgId: string) => Promise<void>;
   toggleFavoriteMatch: (matchId: string) => Promise<void>;
+  addLocalSetup: (setup: SettingPresetRecord) => Promise<void>;
+  removeLocalSetup: (setupId: string) => Promise<void>;
 }
 
 const OnboardingContext = createContext<OnboardingContextValue | null>(null);
@@ -153,6 +159,17 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     await persist({ ...state, favoriteMatchIds: nextIds });
   }
 
+  async function addLocalSetup(setup: SettingPresetRecord) {
+    await persist({ ...state, localSetups: [setup, ...(state.localSetups ?? [])] });
+  }
+
+  async function removeLocalSetup(setupId: string) {
+    await persist({
+      ...state,
+      localSetups: (state.localSetups ?? []).filter((s) => s.id !== setupId),
+    });
+  }
+
   function openOnboarding() {
     setModalVisible(true);
   }
@@ -168,6 +185,8 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       updateFavoriteGames,
       toggleFollowedOrg,
       toggleFavoriteMatch,
+      addLocalSetup,
+      removeLocalSetup,
     }),
     [state, isHydrated, modalVisible],
   );

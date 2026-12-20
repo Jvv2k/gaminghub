@@ -19,6 +19,7 @@ import {
 import {
   buildRichMatchDetail,
   buildSupplementalMatchesByDay,
+  buildTodayFlagshipMatches,
   buildTournamentDetail,
 } from './match-detail.service.js';
 import { HybridMatchSyncService } from './match-sync.service.js';
@@ -197,6 +198,20 @@ const CATALOG_TOURNAMENTS: Record<
     prize_pool_united_states_dollars: 255000,
     game: { id: 'game-rl', slug: 'rocket-league', full_name: 'Rocket League' },
   },
+  'tourney-six-invitational': {
+    id: 'tourney-six-invitational',
+    tournament_name: 'Six Invitational 2026',
+    tier_level: 'S-Tier',
+    prize_pool_united_states_dollars: 3000000,
+    game: { id: 'game-r6', slug: 'rainbow-six-siege', full_name: 'Rainbow Six Siege' },
+  },
+  'tourney-fncs-global': {
+    id: 'tourney-fncs-global',
+    tournament_name: 'FNCS Global Championship',
+    tier_level: 'S-Tier',
+    prize_pool_united_states_dollars: 2000000,
+    game: { id: 'game-fortnite', slug: 'fortnite', full_name: 'Fortnite' },
+  },
 };
 
 function enrichMatchRowsWithLogos<T extends Record<string, any>>(
@@ -313,6 +328,35 @@ esportsRouter.get('/matches', optionalAuth, async (req, res, next) => {
 
     let matches: Array<Record<string, any>> = (data ?? []) as Array<Record<string, any>>;
 
+    // Merge flagship Fortnite & Rainbow Six Siege today matches if not already present in DB
+    let resolvedFilterSlug = gameSlugFilter;
+    if (!resolvedFilterSlug && gameIdFilter && UUID_REGEX.test(gameIdFilter)) {
+      const { data: gRow } = await supabase
+        .from('games')
+        .select('slug')
+        .eq('id', gameIdFilter)
+        .maybeSingle();
+      if (gRow?.slug) resolvedFilterSlug = gRow.slug;
+    }
+
+    const existingSlugs = new Set(matches.map((m) => m.game?.slug).filter(Boolean));
+    let flagshipToday = (buildTodayFlagshipMatches() as Array<Record<string, any>>).filter(
+      (fm) => !existingSlugs.has(fm.game?.slug),
+    );
+    if (statusFilter) {
+      flagshipToday = flagshipToday.filter((fm) => fm.match_status === statusFilter);
+    }
+    if (resolvedFilterSlug) {
+      flagshipToday = flagshipToday.filter((fm) => fm.game?.slug === resolvedFilterSlug);
+    } else if (gameIdFilter) {
+      flagshipToday = flagshipToday.filter(
+        (fm) => fm.game?.id === gameIdFilter || fm.game?.slug === gameIdFilter,
+      );
+    }
+    if (!followingOnly && flagshipToday.length > 0) {
+      matches = [...matches, ...flagshipToday];
+    }
+
     if (gameSlugFilter) {
       matches = matches.filter((m) => m.game?.slug === gameSlugFilter);
     }
@@ -355,6 +399,7 @@ esportsRouter.get('/matches/:matchId/detail', async (req, res, next) => {
   try {
     const matchId = String(req.params.matchId);
     const allSupplemental = [
+      ...buildTodayFlagshipMatches(),
       ...buildSupplementalMatchesByDay('yesterday'),
       ...buildSupplementalMatchesByDay('tomorrow'),
     ];
@@ -464,6 +509,7 @@ esportsRouter.get('/tournaments/:tournamentId/detail', async (req, res, next) =>
     const gameSlug = detail.game.slug;
     const combinedMatches: Array<Record<string, any>> = [
       ...dbMatches,
+      ...buildTodayFlagshipMatches(),
       ...buildSupplementalMatchesByDay('yesterday'),
       ...buildSupplementalMatchesByDay('tomorrow'),
     ].filter(

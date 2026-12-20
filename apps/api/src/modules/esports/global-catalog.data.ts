@@ -49,15 +49,15 @@ export interface CatalogPlayerEntry {
 
 export const FEATURED_RANK_BY_SLUG: Record<string, number> = {
   valorant: 1,
-  'league-of-legends': 2,
-  'counter-strike-2': 3,
-  'dota-2': 4,
-  'mobile-legends': 5,
-  fortnite: 6,
-  'rocket-league': 7,
+  'counter-strike-2': 2,
+  fortnite: 3,
+  'rainbow-six-siege': 4,
+  'league-of-legends': 5,
+  'rocket-league': 6,
+  'dota-2': 7,
   'call-of-duty': 8,
   'apex-legends': 9,
-  'rainbow-six-siege': 10,
+  'mobile-legends': 10,
   'overwatch-2': 11,
   pubg: 12,
   'ea-sports-fc': 13,
@@ -352,6 +352,10 @@ export const GLOBAL_ESPORTS_ORGS: CatalogOrgEntry[] = [
   { id: 'cat-org-wolves', full_name: 'Wolves Esports', short_tag: 'WOL', region_name: 'China', country_code: 'CN', game_slugs: ['valorant', 'honor-of-kings', 'rocket-league'], wiki: 'valorant', wiki_title: 'Wolves Esports' },
   { id: 'cat-org-sr', full_name: 'Shopify Rebellion', short_tag: 'SR', region_name: 'North America', country_code: 'CA', game_slugs: ['league-of-legends', 'halo-infinite', 'rocket-league', 'starcraft-2'], wiki: 'leagueoflegends', wiki_title: 'Shopify Rebellion' },
   { id: 'cat-org-col', full_name: 'Complexity Gaming', short_tag: 'COL', region_name: 'North America', country_code: 'US', game_slugs: ['counter-strike-2', 'rocket-league', 'apex-legends', 'halo-infinite'], wiki: 'counterstrike', wiki_title: 'Complexity Gaming', wikipedia: 'Complexity_Gaming' },
+  { id: 'cat-org-w7m', full_name: 'w7m esports', short_tag: 'W7M', region_name: 'Brazil', country_code: 'BR', game_slugs: ['rainbow-six-siege'], wiki: 'rainbowsix', wiki_title: 'W7m esports' },
+  { id: 'cat-org-dz', full_name: 'DarkZero Esports', short_tag: 'DZ', region_name: 'North America', country_code: 'US', game_slugs: ['rainbow-six-siege', 'apex-legends'], wiki: 'rainbowsix', wiki_title: 'DarkZero Esports' },
+  { id: 'cat-org-m80', full_name: 'M80', short_tag: 'M80', region_name: 'North America', country_code: 'US', game_slugs: ['rainbow-six-siege', 'valorant', 'counter-strike-2'], wiki: 'rainbowsix', wiki_title: 'M80' },
+  { id: 'cat-org-dig', full_name: 'Dignitas', short_tag: 'DIG', region_name: 'North America', country_code: 'US', game_slugs: ['fortnite', 'rocket-league', 'league-of-legends'], wiki: 'fortnite', wiki_title: 'Dignitas', wikipedia: 'Dignitas_(esports)' },
 ];
 
 export const GLOBAL_PRO_PLAYERS: CatalogPlayerEntry[] = [
@@ -394,8 +398,10 @@ export const GLOBAL_PRO_PLAYERS: CatalogPlayerEntry[] = [
   { id: 'cat-p-firstkiller', in_game_handle: 'Firstkiller', full_legal_name: 'Jason Corral', nationality_country_code: 'US', primary_role: 'Striker', game_slug: 'rocket-league', game_name: 'Rocket League', org_tag: 'COL', org_name: 'Complexity Gaming', wiki: 'rocketleague', wiki_title: 'Firstkiller' },
 
   // Fortnite
-  { id: 'cat-p-bugha', in_game_handle: 'Bugha', full_legal_name: 'Kyle Giersdorf', nationality_country_code: 'US', primary_role: 'In-Game Leader', game_slug: 'fortnite', game_name: 'Fortnite', org_tag: 'SEN', org_name: 'Sentinels', wiki: 'fortnite', wiki_title: 'Bugha', wikipedia: 'Bugha' },
+  { id: 'cat-p-bugha', in_game_handle: 'Bugha', full_legal_name: 'Kyle Giersdorf', nationality_country_code: 'US', primary_role: 'In-Game Leader', game_slug: 'fortnite', game_name: 'Fortnite', org_tag: 'DIG', org_name: 'Dignitas', wiki: 'fortnite', wiki_title: 'Bugha', wikipedia: 'Bugha' },
   { id: 'cat-p-clix', in_game_handle: 'Clix', full_legal_name: 'Cody Conrod', nationality_country_code: 'US', primary_role: 'Fragger', game_slug: 'fortnite', game_name: 'Fortnite', org_tag: 'NRG', org_name: 'NRG', wiki: 'fortnite', wiki_title: 'Clix' },
+  { id: 'cat-p-mrsavage', in_game_handle: 'MrSavage', full_legal_name: 'Martin Foss Andersen', nationality_country_code: 'NO', primary_role: 'In-Game Leader', game_slug: 'fortnite', game_name: 'Fortnite', org_tag: 'HERO', org_name: 'HEROIC', wiki: 'fortnite', wiki_title: 'MrSavage' },
+  { id: 'cat-p-pollo', in_game_handle: 'Pollo', full_legal_name: 'Miguel Moreno', nationality_country_code: 'US', primary_role: 'Fragger', game_slug: 'fortnite', game_name: 'Fortnite', org_tag: 'FLCN', org_name: 'Team Falcons', wiki: 'fortnite', wiki_title: 'Pollo' },
 
   // Call of Duty
   { id: 'cat-p-shotzzy', in_game_handle: 'Shotzzy', full_legal_name: 'Anthony Cuevas-Castro', nationality_country_code: 'US', primary_role: 'Entry SMG', game_slug: 'call-of-duty', game_name: 'Call of Duty', org_tag: 'OPTIC', org_name: 'OpTic Gaming', wiki: 'callofduty', wiki_title: 'Shotzzy' },
@@ -408,8 +414,11 @@ export const GLOBAL_PRO_PLAYERS: CatalogPlayerEntry[] = [
   { id: 'cat-p-zer0', in_game_handle: 'Zer0', full_legal_name: 'Rhys Perry', nationality_country_code: 'AU', primary_role: 'In-Game Leader', game_slug: 'apex-legends', game_name: 'Apex Legends', org_tag: 'FLCN', org_name: 'Team Falcons', wiki: 'apexlegends', wiki_title: 'Zer0' },
 
   // Rainbow Six Siege
-  { id: 'cat-p-spoit', in_game_handle: 'Spoit', full_legal_name: 'William Löfstedt', nationality_country_code: 'SE', primary_role: 'Entry Fragger', game_slug: 'rainbow-six-siege', game_name: 'Rainbow Six Siege', org_tag: 'G2', org_name: 'G2 Esports', wiki: 'rainbowsix', wiki_title: 'Spoit' },
+  { id: 'cat-p-spoit', in_game_handle: 'Spoit', full_legal_name: 'William Löfstedt', nationality_country_code: 'SE', primary_role: 'Entry Fragger', game_slug: 'rainbow-six-siege', game_name: 'Rainbow Six Siege', org_tag: 'M80', org_name: 'M80', wiki: 'rainbowsix', wiki_title: 'Spoit' },
   { id: 'cat-p-shaiiko', in_game_handle: 'Shaiiko', full_legal_name: 'Stéphane Lebleu', nationality_country_code: 'FR', primary_role: 'Entry Fragger', game_slug: 'rainbow-six-siege', game_name: 'Rainbow Six Siege', org_tag: 'FLCN', org_name: 'Team Falcons', wiki: 'rainbowsix', wiki_title: 'Shaiiko' },
+  { id: 'cat-p-beaulo', in_game_handle: 'Beaulo', full_legal_name: 'Jason Doty', nationality_country_code: 'US', primary_role: 'Flex / Entry', game_slug: 'rainbow-six-siege', game_name: 'Rainbow Six Siege', org_tag: 'DZ', org_name: 'DarkZero Esports', wiki: 'rainbowsix', wiki_title: 'Beaulo' },
+  { id: 'cat-p-kheyze', in_game_handle: 'Kheyze', full_legal_name: 'Diego Zanello', nationality_country_code: 'BR', primary_role: 'Entry Fragger', game_slug: 'rainbow-six-siege', game_name: 'Rainbow Six Siege', org_tag: 'FUR', org_name: 'FURIA', wiki: 'rainbowsix', wiki_title: 'Kheyze' },
+  { id: 'cat-p-herdsz', in_game_handle: 'HerdsZ', full_legal_name: 'Gustavo Herdina', nationality_country_code: 'BR', primary_role: 'IGL / Flex', game_slug: 'rainbow-six-siege', game_name: 'Rainbow Six Siege', org_tag: 'FUR', org_name: 'FURIA', wiki: 'rainbowsix', wiki_title: 'HerdsZ' },
 
   // Fighting Games & Smash
   { id: 'cat-p-menard', in_game_handle: 'MenaRD', full_legal_name: 'Saul Leonardo Mena II', nationality_country_code: 'DO', primary_role: 'Rushdown', game_slug: 'street-fighter-6', game_name: 'Street Fighter 6', org_tag: 'FLCN', org_name: 'Team Falcons', wiki: 'fighters', wiki_title: 'MenaRD', wikipedia: 'MenaRD' },

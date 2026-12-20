@@ -284,26 +284,54 @@ export interface UserFollowRecord {
   show_in_home_widget: boolean;
 }
 
+export interface PresetQuotaRecord {
+  used: number;
+  limit: number;
+  is_pro: boolean;
+  unlimited: boolean;
+}
+
 export interface SettingPresetRecord {
   id: string;
   preset_title: string;
   preset_description: string | null;
   visibility_scope: 'private' | 'team' | 'public';
   is_active_for_game: boolean;
+  is_pro_verified?: boolean;
+  source_kind?: 'pro' | 'community';
   input_device_type: 'mouse_and_keyboard' | 'controller' | 'hybrid';
   mouse_dots_per_inch: number | null;
   in_game_sensitivity: number | null;
+  scoped_sensitivity_multiplier?: number | null;
   effective_dots_per_inch: number | null;
+  polling_rate_hertz?: number | null;
+  resolution_width_pixels?: number | null;
+  resolution_height_pixels?: number | null;
+  aspect_ratio_label?: string | null;
+  display_refresh_rate_hertz?: number | null;
+  frames_per_second_limit?: number | null;
+  field_of_view_degrees?: number | null;
   crosshair_share_code: string | null;
   controller_settings_configuration: Record<string, unknown>;
   camera_and_game_specific_configuration: Record<string, unknown>;
+  video_settings_configuration?: Record<string, unknown>;
   peripherals_configuration: Record<string, unknown>;
+  author_display_name?: string | null;
+  author_rank?: string | null;
+  author_country_code?: string | null;
+  likes_count?: number;
+  clones_count?: number;
   game: { id: string; slug: string; full_name: string } | null;
   esports_player: {
     id: string;
     in_game_handle: string;
+    full_legal_name?: string | null;
+    nationality_country_code?: string | null;
     primary_role: string | null;
     photo_image_address?: string | null;
+    banner_image_address?: string | null;
+    banner_accent_color?: string | null;
+    is_verified_pro?: boolean;
     current_roster?: {
       organization?: {
         id: string;
@@ -565,31 +593,61 @@ export const gamingHubApi = {
       body: payload,
     }),
 
-  // Settings Hub CRUD
-  getPublicPresets: (gameId?: string) =>
-    apiRequest<{ presets: SettingPresetRecord[] }>(
-      gameId ? `/api/v1/settings/presets/public?game_id=${gameId}` : '/api/v1/settings/presets/public',
-    ),
+  // Setups Hub CRUD (ProSettings + Community + 10-preset Freemium quota)
+  getPublicPresets: (options?: {
+    gameId?: string;
+    gameSlug?: string;
+    scope?: 'pro' | 'community' | 'all';
+    search?: string;
+  }) => {
+    const params = new URLSearchParams();
+    if (options?.gameId) params.set('game_id', options.gameId);
+    if (options?.gameSlug) params.set('game_slug', options.gameSlug);
+    if (options?.scope) params.set('scope', options.scope);
+    if (options?.search?.trim()) params.set('search', options.search.trim());
+    const qs = params.toString();
+    return apiRequest<{ presets: SettingPresetRecord[]; free_limit?: number }>(
+      qs ? `/api/v1/settings/presets/public?${qs}` : '/api/v1/settings/presets/public',
+    );
+  },
   getMyPresets: (accessToken: string, gameId?: string) =>
-    apiRequest<{ presets: SettingPresetRecord[] }>(
+    apiRequest<{ presets: SettingPresetRecord[]; quota?: PresetQuotaRecord }>(
       gameId ? `/api/v1/settings/presets/mine?game_id=${gameId}` : '/api/v1/settings/presets/mine',
       { accessToken },
     ),
+  getPresetQuota: (accessToken: string) =>
+    apiRequest<{ quota: PresetQuotaRecord }>('/api/v1/settings/presets/quota', { accessToken }),
   createPreset: (accessToken: string, payload: CreateCompetitiveSettingPresetInput) =>
-    apiRequest<{ preset: SettingPresetRecord }>('/api/v1/settings/presets', {
-      method: 'POST',
-      accessToken,
-      body: payload,
-    }),
+    apiRequest<{ preset: SettingPresetRecord; quota?: PresetQuotaRecord }>(
+      '/api/v1/settings/presets',
+      {
+        method: 'POST',
+        accessToken,
+        body: payload,
+      },
+    ),
   clonePreset: (accessToken: string, presetId: string) =>
-    apiRequest<{ preset: SettingPresetRecord }>(`/api/v1/settings/presets/${presetId}/clone`, {
-      method: 'POST',
-      accessToken,
-    }),
+    apiRequest<{ preset: SettingPresetRecord; quota?: PresetQuotaRecord }>(
+      `/api/v1/settings/presets/${presetId}/clone`,
+      {
+        method: 'POST',
+        accessToken,
+      },
+    ),
   deletePreset: (accessToken: string, presetId: string) =>
     apiRequest<void>(`/api/v1/settings/presets/${presetId}`, {
       method: 'DELETE',
       accessToken,
+    }),
+  submitProClaim: (payload: {
+    player_handle: string;
+    team_name?: string;
+    social_or_contact: string;
+    notes?: string;
+  }) =>
+    apiRequest<{ claim: { id: string; status: string } }>('/api/v1/settings/pro-claims', {
+      method: 'POST',
+      body: payload,
     }),
 
   // Scrimmages & Analytics

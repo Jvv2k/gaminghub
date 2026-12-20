@@ -237,6 +237,28 @@ const TEAM_ROSTERS_BY_GAME: Record<string, RosterSeedEntry[]> = {
     { handle: 'Boxi', real_name: 'Samuel Svahn', role: 'Soft Support (Pos 4)', country_code: 'SE', mains: ['Tusk', 'Clockwerk'], rating: 1.15 },
     { handle: 'Insania', real_name: 'Aydin Sarkohi', role: 'Captain (Pos 5)', country_code: 'SE', mains: ['Oracle', 'Phoenix'], rating: 1.10 },
   ],
+  'rainbow-six-siege:FAZE': [
+    { handle: 'Cyber', real_name: 'Jaime Ramos', role: 'Entry Fragger', country_code: 'BR', mains: ['Ash', 'Buck', 'Azami'], rating: 1.27 },
+    { handle: 'KDS', real_name: 'Eduardo Chiste', role: 'Entry / Flex', country_code: 'BR', mains: ['Iana', 'Doc', 'Lesion'], rating: 1.18 },
+    { handle: 'Handyy', real_name: 'Matheus Resende', role: 'Flex', country_code: 'BR', mains: ['Sledge', 'Smoke', 'Fenrir'], rating: 1.19 },
+    { handle: 'soulz1', real_name: 'Lucas Schinke', role: 'Hard Support', country_code: 'BR', mains: ['Thermite', 'Ace', 'Mute'], rating: 1.14 },
+    { handle: 'VITAKING', real_name: 'Victor Santos', role: 'IGL / Support', country_code: 'BR', mains: ['Hibana', 'Kaid', 'Valkyrie'], rating: 1.11 },
+  ],
+  'rainbow-six-siege:FLCN': [
+    { handle: 'Shaiiko', real_name: 'Stéphane Lebleu', role: 'Entry Fragger', country_code: 'FR', mains: ['Ash', 'Iana', 'Jäger'], rating: 1.31 },
+    { handle: 'LikEfac', real_name: 'Théo Mariano', role: 'IGL / Flex', country_code: 'FR', mains: ['Buck', 'Valkyrie', 'Azami'], rating: 1.23 },
+    { handle: 'Solotov', real_name: 'Fatih Türker', role: 'Entry', country_code: 'TR', mains: ['Dokk', 'Lesion', 'Fenrir'], rating: 1.17 },
+    { handle: 'Yuzus', real_name: 'Josh Pritchard', role: 'Flex', country_code: 'GB', mains: ['Ram', 'Smoke', 'Mira'], rating: 1.19 },
+    { handle: 'BriD', real_name: 'Loïc Chongthep', role: 'Hard Support', country_code: 'FR', mains: ['Thermite', 'Mute', 'Wamai'], rating: 1.16 },
+  ],
+  'fortnite:FLCN': [
+    { handle: 'Peterbot', real_name: 'Peter Kata', role: 'Fragger', country_code: 'US', mains: ['Pump Shotgun', 'AR', 'Shockwave'], rating: 1.36 },
+    { handle: 'Pollo', real_name: 'Miguel Moreno', role: 'IGL / Support', country_code: 'US', mains: ['Tarp / IGL', 'Shotgun', 'Mobility'], rating: 1.29 },
+  ],
+  'fortnite:DIG': [
+    { handle: 'Bugha', real_name: 'Kyle Giersdorf', role: 'IGL', country_code: 'US', mains: ['Tarp / IGL', 'Shotgun', 'Surge AR'], rating: 1.24 },
+    { handle: 'Clix', real_name: 'Cody Conrod', role: 'Fragger', country_code: 'US', mains: ['Boxfight', 'Pump Shotgun', 'SMG'], rating: 1.21 },
+  ],
 };
 
 function getGameMapPool(gameSlug: string): string[] {
@@ -253,6 +275,10 @@ function getGameMapPool(gameSlug: string): string[] {
       return ['DFH Stadium', 'Mannfield', 'Champions Field', 'Utopia', 'Beckwith Park'];
     case 'call-of-duty':
       return ['Hardpoint · Skyline', 'S&D · Protocol', 'Control · Vault', 'Hardpoint · Hacienda', 'S&D · Red Card'];
+    case 'rainbow-six-siege':
+      return ['Clubhouse', 'Oregon', 'Chalet', 'Bank', 'Border'];
+    case 'fortnite':
+      return ['Lobby 1 · Finals', 'Lobby 2 · Finals', 'Lobby 3 · Finals', 'Lobby 4 · Finals', 'Lobby 5 · Finals'];
     case 'gears-of-war-e-day':
       return ['Gridlock', 'Canals', 'Clocktower', 'Fuel Depot'];
     default:
@@ -302,6 +328,86 @@ function buildGenericRoster(teamTag: string, gameSlug: string): RosterSeedEntry[
 function resolveSeededRoster(gameSlug: string, teamTag: string): RosterSeedEntry[] {
   const key = `${gameSlug}:${teamTag.toUpperCase()}`;
   return TEAM_ROSTERS_BY_GAME[key] ?? buildGenericRoster(teamTag.toUpperCase(), gameSlug);
+}
+
+/**
+ * Flagship Fortnite FNCS & Rainbow Six Siege Six Invitational matches for Today
+ * so both flagship titles always have rich live/scheduled cards on Day = Today.
+ */
+export function buildTodayFlagshipMatches() {
+  const now = Date.now();
+  return [
+    {
+      id: 'cat-match-fn-today-1',
+      best_of_maps_count: 5,
+      match_status: 'live' as const,
+      home_roster_score: 2,
+      away_roster_score: 1,
+      scheduled_start_timestamp: new Date(now - 35 * 60_000).toISOString(),
+      stream_web_address: 'https://twitch.tv/fortnite',
+      game: { id: 'game-fortnite', slug: 'fortnite', full_name: 'Fortnite' },
+      tournament: {
+        id: 'tourney-fncs-global',
+        tournament_name: 'FNCS Global Championship',
+        tier_level: 'S-Tier',
+      },
+      home_roster: {
+        id: 'r-flcn-fn',
+        roster_name: 'Team Falcons FNCS',
+        organization: {
+          id: 'org-flcn',
+          full_name: 'Team Falcons',
+          short_tag: 'FLCN',
+          logo_image_address: null as string | null,
+        },
+      },
+      away_roster: {
+        id: 'r-dig-fn',
+        roster_name: 'Dignitas FNCS',
+        organization: {
+          id: 'org-dig',
+          full_name: 'Dignitas',
+          short_tag: 'DIG',
+          logo_image_address: null as string | null,
+        },
+      },
+    },
+    {
+      id: 'cat-match-r6-today-1',
+      best_of_maps_count: 3,
+      match_status: 'live' as const,
+      home_roster_score: 1,
+      away_roster_score: 1,
+      scheduled_start_timestamp: new Date(now - 45 * 60_000).toISOString(),
+      stream_web_address: 'https://twitch.tv/rainbow6',
+      game: { id: 'game-r6', slug: 'rainbow-six-siege', full_name: 'Rainbow Six Siege' },
+      tournament: {
+        id: 'tourney-six-invitational',
+        tournament_name: 'Six Invitational 2026',
+        tier_level: 'S-Tier',
+      },
+      home_roster: {
+        id: 'r-faze-r6',
+        roster_name: 'FaZe Clan R6',
+        organization: {
+          id: 'org-faze',
+          full_name: 'FaZe Clan',
+          short_tag: 'FAZE',
+          logo_image_address: null as string | null,
+        },
+      },
+      away_roster: {
+        id: 'r-flcn-r6',
+        roster_name: 'Team Falcons R6',
+        organization: {
+          id: 'org-flcn',
+          full_name: 'Team Falcons',
+          short_tag: 'FLCN',
+          logo_image_address: null as string | null,
+        },
+      },
+    },
+  ];
 }
 
 /**
@@ -389,6 +495,56 @@ export function buildSupplementalMatchesByDay(day: 'yesterday' | 'tomorrow') {
           organization: { id: 'org-g2', full_name: 'G2 Esports', short_tag: 'G2', logo_image_address: null as string | null },
         },
       },
+      {
+        id: 'cat-match-r6-y1',
+        best_of_maps_count: 3,
+        match_status: 'completed' as const,
+        home_roster_score: 2,
+        away_roster_score: 1,
+        scheduled_start_timestamp: new Date(now + (offsetHours + 5) * 3600_000).toISOString(),
+        stream_web_address: 'https://twitch.tv/rainbow6',
+        game: { id: 'game-r6', slug: 'rainbow-six-siege', full_name: 'Rainbow Six Siege' },
+        tournament: {
+          id: 'tourney-six-invitational',
+          tournament_name: 'Six Invitational 2026',
+          tier_level: 'S-Tier',
+        },
+        home_roster: {
+          id: 'r-faze-r6',
+          roster_name: 'FaZe Clan R6',
+          organization: { id: 'org-faze', full_name: 'FaZe Clan', short_tag: 'FAZE', logo_image_address: null as string | null },
+        },
+        away_roster: {
+          id: 'r-flcn-r6',
+          roster_name: 'Team Falcons R6',
+          organization: { id: 'org-flcn', full_name: 'Team Falcons', short_tag: 'FLCN', logo_image_address: null as string | null },
+        },
+      },
+      {
+        id: 'cat-match-fn-y1',
+        best_of_maps_count: 5,
+        match_status: 'completed' as const,
+        home_roster_score: 3,
+        away_roster_score: 2,
+        scheduled_start_timestamp: new Date(now + (offsetHours + 6) * 3600_000).toISOString(),
+        stream_web_address: 'https://twitch.tv/fortnite',
+        game: { id: 'game-fortnite', slug: 'fortnite', full_name: 'Fortnite' },
+        tournament: {
+          id: 'tourney-fncs-global',
+          tournament_name: 'FNCS Global Championship',
+          tier_level: 'S-Tier',
+        },
+        home_roster: {
+          id: 'r-flcn-fn',
+          roster_name: 'Team Falcons FNCS',
+          organization: { id: 'org-flcn', full_name: 'Team Falcons', short_tag: 'FLCN', logo_image_address: null as string | null },
+        },
+        away_roster: {
+          id: 'r-dig-fn',
+          roster_name: 'Dignitas FNCS',
+          organization: { id: 'org-dig', full_name: 'Dignitas', short_tag: 'DIG', logo_image_address: null as string | null },
+        },
+      },
     ];
   }
 
@@ -466,6 +622,56 @@ export function buildSupplementalMatchesByDay(day: 'yesterday' | 'tomorrow') {
         id: 'r-vit-rl',
         roster_name: 'Team Vitality RL',
         organization: { id: 'org-vit', full_name: 'Team Vitality', short_tag: 'VIT', logo_image_address: null as string | null },
+      },
+    },
+    {
+      id: 'cat-match-r6-t1',
+      best_of_maps_count: 3,
+      match_status: 'scheduled' as const,
+      home_roster_score: 0,
+      away_roster_score: 0,
+      scheduled_start_timestamp: new Date(now + (offsetHours + 2) * 3600_000).toISOString(),
+      stream_web_address: 'https://twitch.tv/rainbow6',
+      game: { id: 'game-r6', slug: 'rainbow-six-siege', full_name: 'Rainbow Six Siege' },
+      tournament: {
+        id: 'tourney-six-invitational',
+        tournament_name: 'Six Invitational 2026',
+        tier_level: 'S-Tier',
+      },
+      home_roster: {
+        id: 'r-faze-r6',
+        roster_name: 'FaZe Clan R6',
+        organization: { id: 'org-faze', full_name: 'FaZe Clan', short_tag: 'FAZE', logo_image_address: null as string | null },
+      },
+      away_roster: {
+        id: 'r-flcn-r6',
+        roster_name: 'Team Falcons R6',
+        organization: { id: 'org-flcn', full_name: 'Team Falcons', short_tag: 'FLCN', logo_image_address: null as string | null },
+      },
+    },
+    {
+      id: 'cat-match-fn-t1',
+      best_of_maps_count: 5,
+      match_status: 'scheduled' as const,
+      home_roster_score: 0,
+      away_roster_score: 0,
+      scheduled_start_timestamp: new Date(now + (offsetHours + 4) * 3600_000).toISOString(),
+      stream_web_address: 'https://twitch.tv/fortnite',
+      game: { id: 'game-fortnite', slug: 'fortnite', full_name: 'Fortnite' },
+      tournament: {
+        id: 'tourney-fncs-global',
+        tournament_name: 'FNCS Global Championship',
+        tier_level: 'S-Tier',
+      },
+      home_roster: {
+        id: 'r-flcn-fn',
+        roster_name: 'Team Falcons FNCS',
+        organization: { id: 'org-flcn', full_name: 'Team Falcons', short_tag: 'FLCN', logo_image_address: null as string | null },
+      },
+      away_roster: {
+        id: 'r-dig-fn',
+        roster_name: 'Dignitas FNCS',
+        organization: { id: 'org-dig', full_name: 'Dignitas', short_tag: 'DIG', logo_image_address: null as string | null },
       },
     },
   ];
@@ -801,6 +1007,24 @@ export function buildTournamentDetail(
       { name: 'Team BDS', tag: 'BDS', w: 2, l: 4, diff: '-3', form: ['L', 'W', 'L', 'W', 'L'] },
       { name: 'Gentle Mates', tag: 'M8', w: 1, l: 5, diff: '-8', form: ['L', 'L', 'W', 'L', 'L'] },
     ],
+    'rainbow-six-siege': [
+      { name: 'FaZe Clan', tag: 'FAZE', w: 6, l: 0, diff: '+11', form: ['W', 'W', 'W', 'W', 'W'] },
+      { name: 'Team Falcons', tag: 'FLCN', w: 5, l: 1, diff: '+8', form: ['W', 'W', 'L', 'W', 'W'] },
+      { name: 'FURIA', tag: 'FUR', w: 4, l: 2, diff: '+5', form: ['W', 'L', 'W', 'W', 'W'] },
+      { name: 'w7m esports', tag: 'W7M', w: 4, l: 2, diff: '+3', form: ['W', 'W', 'L', 'W', 'L'] },
+      { name: 'M80', tag: 'M80', w: 3, l: 3, diff: '0', form: ['L', 'W', 'W', 'L', 'W'] },
+      { name: 'DarkZero Esports', tag: 'DZ', w: 2, l: 4, diff: '-4', form: ['L', 'W', 'L', 'L', 'W'] },
+      { name: 'Spacestation Gaming', tag: 'SSG', w: 1, l: 5, diff: '-7', form: ['L', 'L', 'W', 'L', 'L'] },
+      { name: 'G2 Esports', tag: 'G2', w: 1, l: 5, diff: '-8', form: ['L', 'L', 'L', 'W', 'L'] },
+    ],
+    fortnite: [
+      { name: 'Team Falcons', tag: 'FLCN', w: 6, l: 0, diff: '+14', form: ['W', 'W', 'W', 'W', 'W'] },
+      { name: 'Dignitas', tag: 'DIG', w: 5, l: 1, diff: '+9', form: ['W', 'W', 'L', 'W', 'W'] },
+      { name: 'Karmine Corp', tag: 'KC', w: 4, l: 2, diff: '+6', form: ['W', 'L', 'W', 'W', 'W'] },
+      { name: 'Gentle Mates', tag: 'M8', w: 4, l: 2, diff: '+4', form: ['W', 'W', 'L', 'W', 'L'] },
+      { name: 'NRG', tag: 'NRG', w: 3, l: 3, diff: '+1', form: ['L', 'W', 'W', 'L', 'W'] },
+      { name: 'HEROIC', tag: 'HERO', w: 2, l: 4, diff: '-3', form: ['L', 'W', 'L', 'L', 'W'] },
+    ],
   };
 
   const leadersSeedByGame: Record<
@@ -833,6 +1057,20 @@ export function buildTournamentDetail(
       { handle: 'Vatira', tag: 'KC', role: 'Striker', rating: 1.27, label: 'G/G', val: '1.06', kda: '518 PTS' },
       { handle: 'M0nkey M00n', tag: 'VIT', role: 'Anchor', rating: 1.23, label: 'SV/G', val: '2.31', kda: '496 PTS' },
       { handle: 'Rw9', tag: 'FLCN', role: 'Playmaker', rating: 1.21, label: 'SV/G', val: '2.45', kda: '488 PTS' },
+    ],
+    'rainbow-six-siege': [
+      { handle: 'Shaiiko', tag: 'FLCN', role: 'Entry', rating: 1.31, label: 'KOST', val: '74%', kda: '1.46' },
+      { handle: 'Cyber', tag: 'FAZE', role: 'Entry', rating: 1.27, label: 'KOST', val: '72%', kda: '1.39' },
+      { handle: 'Spoit', tag: 'M80', role: 'Entry', rating: 1.24, label: 'KOST', val: '70%', kda: '1.34' },
+      { handle: 'Kheyze', tag: 'FUR', role: 'Entry', rating: 1.22, label: 'KOST', val: '71%', kda: '1.31' },
+      { handle: 'Beaulo', tag: 'DZ', role: 'Flex', rating: 1.19, label: 'KOST', val: '69%', kda: '1.26' },
+    ],
+    fortnite: [
+      { handle: 'Peterbot', tag: 'FLCN', role: 'Fragger', rating: 1.36, label: 'ELIMS', val: '4.8/g', kda: '612 PTS' },
+      { handle: 'Pollo', tag: 'FLCN', role: 'IGL', rating: 1.29, label: 'ELIMS', val: '3.9/g', kda: '584 PTS' },
+      { handle: 'Bugha', tag: 'DIG', role: 'IGL', rating: 1.24, label: 'AVG PL', val: '#4.2', kda: '520 PTS' },
+      { handle: 'Clix', tag: 'NRG', role: 'Fragger', rating: 1.21, label: 'ELIMS', val: '3.4/g', kda: '498 PTS' },
+      { handle: 'MrSavage', tag: 'HERO', role: 'IGL', rating: 1.18, label: 'AVG PL', val: '#5.1', kda: '475 PTS' },
     ],
   };
 
