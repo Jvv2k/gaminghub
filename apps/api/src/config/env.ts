@@ -21,6 +21,13 @@ const EnvSchema = z.object({
     .default('GamingHub/1.0 (https://gaminghub.app; contact@gaminghub.app)'),
   ESPORTS_SYNC_INTERVAL_MINUTES: z.coerce.number().int().min(15).max(1440).default(15),
   SYNC_ADMIN_SECRET: z.string().optional(),
+  DISCORD_BOT_TOKEN: z.string().optional(),
+  DISCORD_GUILD_ID: z.string().optional(),
+  DISCORD_SCRIMS_CATEGORY_ID: z.string().optional(),
+  DISCORD_INVITE_URL: z.string().url().optional(),
+  STEAM_WEB_API_KEY: z.string().optional(),
+  RIOT_API_KEY: z.string().optional(),
+  TRN_API_KEY: z.string().optional(),
 });
 
 export const env = EnvSchema.parse(process.env);

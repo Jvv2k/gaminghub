@@ -1,7 +1,7 @@
 import type { MatchOutcome, ScrimmageMatchCategory } from '@gaminghub/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
-import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   Alert,
@@ -21,36 +21,86 @@ import { ScrimsDashboardSkeleton } from '@/components/athetiks/editorial-skeleto
 import {
   ActionPill,
   AthetiksCard,
-  HairlineDivider,
+  GameBadge,
   MetricTile,
   SectionHeader,
 } from '@/components/athetiks/ui-primitives';
+import { LinkedAccountsCard } from '@/components/scrims/linked-accounts-card';
+import { ScrimRoomModal } from '@/components/scrims/scrim-room-modal';
 import { DisplayFont, getGameAccentColor, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/providers/auth-provider';
 import { useI18n } from '@/providers/i18n-provider';
-import { gamingHubApi } from '@/services/api';
+import { useOnboarding } from '@/providers/onboarding-provider';
+import {
+  gamingHubApi,
+  type LftListing,
+  type ScrimHubChallenge,
+  type VetoMode,
+} from '@/services/api';
+
+type ScrimsMainTab = 'scrims' | 'lft' | 'stats';
 
 const PREVIEW_MAPS = [
   { map: 'Ascent', matches: 11, winRate: 73 },
-  { map: 'Haven', matches: 8, winRate: 62 },
-  { map: 'Bind', matches: 6, winRate: 44 },
+  { map: 'Clubhouse', matches: 8, winRate: 62 },
+  { map: 'Mirage', matches: 6, winRate: 50 },
 ];
 
-const PREVIEW_STREAK: Array<'W' | 'L'> = ['W', 'W', 'L', 'W', 'W'];
+function countryCodeToFlag(code?: string | null): string {
+  if (!code || code.length !== 2) return '🌎';
+  const upper = code.toUpperCase();
+  return String.fromCodePoint(...[...upper].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
+}
 
 export function ScrimmagesScreen() {
   const theme = useTheme();
-  const router = useRouter();
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const { accessToken, user } = useAuth();
+  const { state: onboardingState, updateMyTeam } = useOnboarding();
 
-  const [selectedGameId, setSelectedGameId] = useState<string | undefined>(undefined);
+  const [mainTab, setMainTab] = useState<ScrimsMainTab>('scrims');
+  const [selectedGameSlug, setSelectedGameSlug] = useState<string | undefined>(undefined);
+  const [lftKindFilter, setLftKindFilter] = useState<'all' | 'lft' | 'lfp'>('all');
+
+  const [activeRoomChallenge, setActiveRoomChallenge] = useState<ScrimHubChallenge | null>(null);
+  const [postScrimOpen, setPostScrimOpen] = useState(false);
+  const [postLftOpen, setPostLftOpen] = useState(false);
+  const [myTeamOpen, setMyTeamOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
+  const [copiedDiscordId, setCopiedDiscordId] = useState<string | null>(null);
 
-  const [formGameId, setFormGameId] = useState<string>('');
-  const [category, setCategory] = useState<ScrimmageMatchCategory>('team_scrimmage');
+  // My Team editor state
+  const [editTeamName, setEditTeamName] = useState(onboardingState.myTeam?.teamName ?? 'Tu Equipo');
+  const [editTeamTag, setEditTeamTag] = useState(onboardingState.myTeam?.teamTag ?? 'GHUB');
+  const [newMemberHandle, setNewMemberHandle] = useState('');
+  const [newMemberRole, setNewMemberRole] = useState('Flex');
+
+  // Post Scrim form
+  const [scrimGameSlug, setScrimGameSlug] = useState('valorant');
+  const [scrimTeamName, setScrimTeamName] = useState('');
+  const [scrimRegion, setScrimRegion] = useState('LATAM North');
+  const [scrimRank, setScrimRank] = useState('Ascendant+');
+  const [scrimBo, setScrimBo] = useState<1 | 3 | 5>(3);
+  const [scrimVetoMode, setScrimVetoMode] = useState<VetoMode>('official');
+  const [scrimTime, setScrimTime] = useState('Hoy · 21:30');
+  const [scrimNotes, setScrimNotes] = useState('');
+
+  // Post LFT/LFP form
+  const [lftKind, setLftKind] = useState<'lft' | 'lfp'>('lft');
+  const [lftGameSlug, setLftGameSlug] = useState('valorant');
+  const [lftTitle, setLftTitle] = useState('');
+  const [lftRole, setLftRole] = useState('Duelist / Entry');
+  const [lftRank, setLftRank] = useState('Diamond 3');
+  const [lftRegion, setLftRegion] = useState('LATAM North');
+  const [lftAvailability, setLftAvailability] = useState('Noches 20:00–23:00');
+  const [lftDiscord, setLftDiscord] = useState('');
+  const [lftBio, setLftBio] = useState('');
+
+  // Manual Scrimmage telemetry log form
+  const [formGameId, setFormGameId] = useState('');
+  const [category] = useState<ScrimmageMatchCategory>('team_scrimmage');
   const [opponentName, setOpponentName] = useState('');
   const [mapName, setMapName] = useState('');
   const [playedRole, setPlayedRole] = useState('');
@@ -59,8 +109,6 @@ export function ScrimmagesScreen() {
   const [kills, setKills] = useState('21');
   const [deaths, setDeaths] = useState('14');
   const [assists, setAssists] = useState('6');
-  const [adr, setAdr] = useState('158');
-  const [headshotPct, setHeadshotPct] = useState('28');
   const [notes, setNotes] = useState('');
 
   const gamesQuery = useQuery({
@@ -68,22 +116,135 @@ export function ScrimmagesScreen() {
     queryFn: gamingHubApi.getGames,
   });
 
+  const challengesQuery = useQuery({
+    queryKey: ['scrim-hub-challenges', selectedGameSlug],
+    queryFn: () => gamingHubApi.getScrimChallenges({ gameSlug: selectedGameSlug }),
+    enabled: mainTab === 'scrims',
+  });
+
+  const lftQuery = useQuery({
+    queryKey: ['scrim-hub-lft', selectedGameSlug, lftKindFilter],
+    queryFn: () =>
+      gamingHubApi.getLftListings({ gameSlug: selectedGameSlug, kind: lftKindFilter }),
+    enabled: mainTab === 'lft',
+  });
+
+  const selectedGameObj = useMemo(
+    () => (gamesQuery.data?.games ?? []).find((g) => g.slug === selectedGameSlug),
+    [gamesQuery.data?.games, selectedGameSlug],
+  );
+
   const statsQuery = useQuery({
-    queryKey: ['scrimmage-stats', user?.id, selectedGameId],
-    queryFn: () => gamingHubApi.getScrimmageStatsSummary(accessToken!, selectedGameId),
-    enabled: Boolean(accessToken),
+    queryKey: ['scrimmage-stats', user?.id, selectedGameObj?.id],
+    queryFn: () => gamingHubApi.getScrimmageStatsSummary(accessToken!, selectedGameObj?.id),
+    enabled: Boolean(accessToken) && mainTab === 'stats',
   });
 
   const scrimmagesQuery = useQuery({
-    queryKey: ['scrimmages', user?.id, selectedGameId],
-    queryFn: () => gamingHubApi.getScrimmages(accessToken!, selectedGameId),
-    enabled: Boolean(accessToken),
+    queryKey: ['scrimmages', user?.id, selectedGameObj?.id],
+    queryFn: () => gamingHubApi.getScrimmages(accessToken!, selectedGameObj?.id),
+    enabled: Boolean(accessToken) && mainTab === 'stats',
   });
 
-  const games = gamesQuery.data?.games ?? [];
+  const favSlugs = onboardingState.favoriteGameSlugs;
+  const sortedGames = useMemo(() => {
+    const raw = gamesQuery.data?.games ?? [];
+    const featured = raw.filter((g) => g.is_featured !== false);
+    const list = featured.length > 0 ? featured : raw;
+    return [...list].sort((a, b) => {
+      const ia = favSlugs.indexOf(a.slug);
+      const ib = favSlugs.indexOf(b.slug);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return (a.popularity_rank ?? 99) - (b.popularity_rank ?? 99);
+    });
+  }, [gamesQuery.data?.games, favSlugs]);
+
+  const captainHandle =
+    onboardingState.profileDraft.nickname || user?.email?.split('@')[0] || 'Capitan';
+
+  const myTeam = onboardingState.myTeam ?? {
+    teamName: 'Tu Equipo',
+    teamTag: 'GHUB',
+    gameSlug: 'valorant',
+    members: [],
+  };
+
+  const createChallengeMutation = useMutation({
+    mutationFn: () => {
+      const game = sortedGames.find((g) => g.slug === scrimGameSlug) ?? sortedGames[0];
+      return gamingHubApi.createScrimChallenge({
+        game_slug: game?.slug ?? 'valorant',
+        game_name: game?.full_name ?? 'Valorant',
+        region: scrimRegion.trim() || 'LATAM',
+        rank_requirement: scrimRank.trim() || 'Competitive',
+        best_of: scrimBo,
+        veto_mode: scrimVetoMode,
+        scheduled_time_label: scrimTime.trim() || 'Hoy · 21:00',
+        host_team_name: scrimTeamName.trim() || myTeam.teamName || `${captainHandle} Squad`,
+        host_captain_handle: captainHandle,
+        notes: scrimNotes.trim() || undefined,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['scrim-hub-challenges'] });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      setPostScrimOpen(false);
+      setScrimTeamName('');
+      setScrimNotes('');
+    },
+    onError: (err) => Alert.alert('Error', err instanceof Error ? err.message : 'Error'),
+  });
+
+  const acceptChallengeMutation = useMutation({
+    mutationFn: (challengeId: string) =>
+      gamingHubApi.acceptScrimChallenge(challengeId, {
+        guest_team_name: myTeam.teamName || `${captainHandle} Squad`,
+        guest_captain_handle: captainHandle,
+        roster_members: myTeam.members,
+      }),
+    onSuccess: ({ challenge }) => {
+      queryClient.invalidateQueries({ queryKey: ['scrim-hub-challenges'] });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      setActiveRoomChallenge(challenge);
+    },
+    onError: (err) => Alert.alert('Error', err instanceof Error ? err.message : 'Error'),
+  });
+
+  const createLftMutation = useMutation({
+    mutationFn: () => {
+      const game = sortedGames.find((g) => g.slug === lftGameSlug) ?? sortedGames[0];
+      return gamingHubApi.createLftListing({
+        kind: lftKind,
+        game_slug: game?.slug ?? 'valorant',
+        game_name: game?.full_name ?? 'Valorant',
+        title:
+          lftTitle.trim() ||
+          (lftKind === 'lft' ? `${lftRole} buscando equipo serio` : `Equipo busca ${lftRole}`),
+        author_handle: captainHandle,
+        role_needed_or_played: lftRole.trim() || 'Flex',
+        rank_label: lftRank.trim() || 'Ranked',
+        region: lftRegion.trim() || 'LATAM',
+        availability: lftAvailability.trim() || 'Noches',
+        linked_platforms: (onboardingState.linkedAccounts ?? []).map((a) => a.platform),
+        discord_handle: lftDiscord.trim() || `@${captainHandle.toLowerCase()}`,
+        bio: lftBio.trim() || 'Disponible para scrims y torneos competitivos.',
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['scrim-hub-lft'] });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      setPostLftOpen(false);
+      setLftTitle('');
+      setLftBio('');
+    },
+    onError: (err) => Alert.alert('Error', err instanceof Error ? err.message : 'Error'),
+  });
+
   const activeFormGame = useMemo(
-    () => games.find((g) => g.id === formGameId) ?? games[0],
-    [games, formGameId],
+    () => sortedGames.find((g) => g.id === formGameId) ?? sortedGames[0],
+    [sortedGames, formGameId],
   );
 
   const createScrimmageMutation = useMutation({
@@ -106,13 +267,13 @@ export function ScrimmagesScreen() {
         tactical_notes: notes.trim() || null,
         player_performances: [
           {
-            player_display_name: user?.email?.split('@')[0] ?? 'Player',
+            player_display_name: captainHandle,
             played_role: playedRole.trim() || activeFormGame.available_roles[0] || 'Flex',
             eliminations_count: Number(kills) || 0,
             deaths_count: Number(deaths) || 0,
             assists_count: Number(assists) || 0,
-            average_damage_per_round: adr.trim() ? Number(adr) : null,
-            headshot_percentage: headshotPct.trim() ? Number(headshotPct) : null,
+            average_damage_per_round: null,
+            headshot_percentage: null,
             first_eliminations_count: 0,
             clutch_rounds_won_count: 0,
             custom_game_metrics: {},
@@ -128,30 +289,83 @@ export function ScrimmagesScreen() {
       setOpponentName('');
       setNotes('');
     },
-    onError: (err) => {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Error');
-    },
+    onError: (err) => Alert.alert('Error', err instanceof Error ? err.message : 'Error'),
   });
 
-  const deleteScrimmageMutation = useMutation({
-    mutationFn: (matchId: string) => gamingHubApi.deleteScrimmage(accessToken!, matchId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['scrimmages'] });
-      queryClient.invalidateQueries({ queryKey: ['scrimmage-stats'] });
-    },
-  });
-
-  const summary = statsQuery.data?.summary;
-  const scrimmages = scrimmagesQuery.data?.scrimmages ?? [];
-  const isRefreshing = statsQuery.isRefetching || scrimmagesQuery.isRefetching;
-
-  const recentForm = useMemo(
-    () =>
-      scrimmages.slice(0, 5).map((m) =>
-        m.match_outcome === 'victory' ? 'W' : m.match_outcome === 'draw' ? 'D' : 'L',
-      ),
-    [scrimmages],
+  const allChallenges = challengesQuery.data?.challenges ?? [];
+  const scheduledChallenges = useMemo(
+    () => allChallenges.filter((c) => c.status !== 'open'),
+    [allChallenges],
   );
+  const openChallenges = useMemo(
+    () => allChallenges.filter((c) => c.status === 'open'),
+    [allChallenges],
+  );
+
+  const lftListings = lftQuery.data?.listings ?? [];
+  const stats = statsQuery.data?.summary;
+  const scrimmages = scrimmagesQuery.data?.scrimmages ?? [];
+
+  async function handleCopyDiscord(listing: LftListing) {
+    await Clipboard.setStringAsync(listing.discord_handle);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    setCopiedDiscordId(listing.id);
+    setTimeout(() => setCopiedDiscordId(null), 1800);
+  }
+
+  const isRefreshing =
+    challengesQuery.isRefetching || lftQuery.isRefetching || statsQuery.isRefetching;
+
+  function handleRefresh() {
+    challengesQuery.refetch();
+    lftQuery.refetch();
+    if (accessToken) {
+      statsQuery.refetch();
+      scrimmagesQuery.refetch();
+    }
+  }
+
+  const rightAction =
+    mainTab === 'scrims' ? (
+      <Pressable
+        onPress={() => setPostScrimOpen(true)}
+        style={[styles.headerCtaBtn, { backgroundColor: theme.accent }]}>
+        <AppIcon
+          name={{ ios: 'plus', android: 'add', web: 'add' }}
+          size={14}
+          color={theme.accentContrast}
+        />
+        <Text style={[styles.headerCtaText, { color: theme.accentContrast }]}>
+          {t('scrims.postScrim')}
+        </Text>
+      </Pressable>
+    ) : mainTab === 'lft' ? (
+      <Pressable
+        onPress={() => setPostLftOpen(true)}
+        style={[styles.headerCtaBtn, { backgroundColor: theme.accent }]}>
+        <AppIcon
+          name={{ ios: 'plus', android: 'add', web: 'add' }}
+          size={14}
+          color={theme.accentContrast}
+        />
+        <Text style={[styles.headerCtaText, { color: theme.accentContrast }]}>
+          {t('scrims.postLft')}
+        </Text>
+      </Pressable>
+    ) : accessToken ? (
+      <Pressable
+        onPress={() => setLogOpen(true)}
+        style={[styles.headerCtaBtn, { backgroundColor: theme.accent }]}>
+        <AppIcon
+          name={{ ios: 'plus', android: 'add', web: 'add' }}
+          size={14}
+          color={theme.accentContrast}
+        />
+        <Text style={[styles.headerCtaText, { color: theme.accentContrast }]}>
+          {t('common.register')}
+        </Text>
+      </Pressable>
+    ) : null;
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
@@ -160,74 +374,87 @@ export function ScrimmagesScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
-            onRefresh={() => {
-              if (accessToken) {
-                statsQuery.refetch();
-                scrimmagesQuery.refetch();
-              }
-            }}
+            onRefresh={handleRefresh}
             tintColor={theme.accent}
           />
         }>
         <SectionHeader
           title={t('scrims.title')}
           subtitle={t('scrims.subtitle')}
-          rightSlot={
-            <Pressable
-              onPress={() => {
-                if (!accessToken) {
-                  Alert.alert(t('common.signIn'), t('scrims.guestBody'));
-                  return;
-                }
-                const defaultGame = games.find((g) => g.id === selectedGameId) ?? games[0];
-                if (defaultGame) {
-                  setFormGameId(defaultGame.id);
-                  setMapName(defaultGame.available_maps[0] ?? '');
-                  setPlayedRole(defaultGame.available_roles[0] ?? '');
-                }
-                setLogOpen(true);
-              }}
-              style={[styles.headerAction, { backgroundColor: theme.accent }]}>
-              <AppIcon
-                name={{ ios: 'plus', android: 'add', web: 'add' }}
-                size={14}
-                color={theme.accentContrast}
-              />
-              <Text style={[styles.headerActionText, { color: theme.accentContrast }]}>
-                {t('common.register')}
-              </Text>
-            </Pressable>
-          }
+          rightSlot={rightAction}
         />
 
+        {/* 3-Tab Segmented Control: Scrims | Busco Equipo | Mis Stats */}
+        <View
+          style={[
+            styles.segmentBar,
+            { backgroundColor: theme.backgroundElement, borderColor: theme.border },
+          ]}>
+          {(
+            [
+              { key: 'scrims', label: t('scrims.tabScrims') },
+              { key: 'lft', label: t('scrims.tabLft') },
+              { key: 'stats', label: t('scrims.tabStats') },
+            ] as const
+          ).map((item) => {
+            const active = mainTab === item.key;
+            return (
+              <Pressable
+                key={item.key}
+                onPress={() => {
+                  setMainTab(item.key);
+                  Haptics.selectionAsync().catch(() => {});
+                }}
+                style={[
+                  styles.segmentItem,
+                  active && {
+                    backgroundColor: theme.backgroundSelected,
+                    borderColor: theme.accentBorder,
+                    borderWidth: 1,
+                  },
+                ]}>
+                <Text
+                  style={[
+                    styles.segmentLabel,
+                    { color: active ? theme.text : theme.textMuted },
+                  ]}
+                  numberOfLines={1}>
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Horizontal Game Filter Chips */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.chipRow}>
           <Pressable
-            onPress={() => setSelectedGameId(undefined)}
+            onPress={() => setSelectedGameSlug(undefined)}
             style={[
               styles.filterPill,
               {
-                backgroundColor: !selectedGameId ? theme.accent : theme.backgroundCard,
-                borderColor: !selectedGameId ? theme.accent : theme.border,
+                backgroundColor: !selectedGameSlug ? theme.accent : theme.backgroundCard,
+                borderColor: !selectedGameSlug ? theme.accent : theme.border,
               },
             ]}>
             <Text
               style={[
                 styles.filterText,
-                { color: !selectedGameId ? theme.accentContrast : theme.textSecondary },
+                { color: !selectedGameSlug ? theme.accentContrast : theme.textSecondary },
               ]}>
               {t('common.all')}
             </Text>
           </Pressable>
-          {games.map((game) => {
-            const selected = selectedGameId === game.id;
+          {sortedGames.map((game) => {
+            const selected = selectedGameSlug === game.slug;
             const gameColor = getGameAccentColor(game.slug);
             return (
               <Pressable
                 key={game.id}
-                onPress={() => setSelectedGameId(game.id)}
+                onPress={() => setSelectedGameSlug(game.slug)}
                 style={[
                   styles.filterPill,
                   {
@@ -253,620 +480,874 @@ export function ScrimmagesScreen() {
           })}
         </ScrollView>
 
-        {!accessToken ? (
-          <View style={styles.sectionStack}>
-            <AthetiksCard highlighted>
-              <Text style={[styles.rowPrimary, { color: theme.text }]}>
-                {t('scrims.guestTitle')}
-              </Text>
-              <Text style={[styles.bodyMuted, { color: theme.textSecondary }]}>
-                {t('scrims.guestBody')}
-              </Text>
-              <ActionPill
-                label={t('common.signInPrompt')}
-                onPress={() => router.push('/profile')}
-              />
-            </AthetiksCard>
+        {/* TAB 1: SCRIMS PROGRAMADAS + TABLÓN DE SCRIMS */}
+        {mainTab === 'scrims' ? (
+          challengesQuery.isLoading ? (
+            <ScrimsDashboardSkeleton />
+          ) : (
+            <View style={styles.sectionStack}>
+              {/* Compact My Team (Roster) Bar */}
+              <Pressable
+                onPress={() => {
+                  setEditTeamName(myTeam.teamName);
+                  setEditTeamTag(myTeam.teamTag);
+                  setMyTeamOpen(true);
+                }}
+                style={[
+                  styles.myTeamBar,
+                  { backgroundColor: theme.backgroundCard, borderColor: theme.border },
+                ]}>
+                <View style={[styles.teamTagBox, { backgroundColor: theme.accentSoft }]}>
+                  <Text style={[styles.teamTagBoxText, { color: theme.accentBright }]}>
+                    {myTeam.teamTag}
+                  </Text>
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[styles.hostTeamTitle, { color: theme.text }]}>
+                    {myTeam.teamName}
+                  </Text>
+                  <Text style={[styles.subMeta, { color: theme.textMuted }]}>
+                    {myTeam.members.length + 1} en roster · Invitación automática al aceptar scrim
+                  </Text>
+                </View>
+                <Text style={[styles.editTeamText, { color: theme.accentBright }]}>
+                  {t('scrims.editTeam')}
+                </Text>
+              </Pressable>
 
-            {/* Telemetry Preview Showcase — eliminates empty void & communicates product value */}
-            <View style={styles.rowBetween}>
-              <Text style={[styles.groupTitle, { color: theme.textSecondary }]}>
-                {t('scrims.previewBadge')}
-              </Text>
-              <View style={styles.streakRow}>
-                {PREVIEW_STREAK.map((res, idx) => (
-                  <View
-                    key={idx}
-                    style={[
-                      styles.streakPill,
-                      { backgroundColor: res === 'W' ? theme.successSoft : theme.lossSoft },
-                    ]}>
-                    <Text
-                      style={[
-                        styles.streakText,
-                        { color: res === 'W' ? theme.success : theme.loss },
-                      ]}>
-                      {res}
-                    </Text>
-                  </View>
+              {/* Scheduled Scrims */}
+              {scheduledChallenges.length > 0 ? (
+                <View style={styles.groupBlock}>
+                  <Text style={[styles.sectionEyebrow, { color: theme.accentBright }]}>
+                    {t('scrims.scheduledTitle')} ({scheduledChallenges.length})
+                  </Text>
+                  {scheduledChallenges.map((item) => (
+                    <AthetiksCard key={item.id} highlighted style={styles.scrimCard}>
+                      <View style={styles.rowBetween}>
+                        <GameBadge name={item.game_name} slug={item.game_slug} />
+                        <View style={styles.badgeRow}>
+                          <View
+                            style={[
+                              styles.metaPill,
+                              { backgroundColor: theme.backgroundElevated, borderColor: theme.border },
+                            ]}>
+                            <Text style={[styles.metaPillText, { color: theme.textSecondary }]}>
+                              BO{item.best_of}
+                            </Text>
+                          </View>
+                          <Text style={[styles.timeBadge, { color: theme.accentBright }]}>
+                            {item.scheduled_time_label}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.matchupLine}>
+                        <Text style={[styles.teamLabel, { color: theme.text }]} numberOfLines={1}>
+                          {item.host_team_name}
+                        </Text>
+                        <Text style={[styles.vsChip, { color: theme.accentBright }]}>
+                          {item.result
+                            ? `${item.result.home_score} : ${item.result.away_score}`
+                            : 'VS'}
+                        </Text>
+                        <Text
+                          style={[styles.teamLabel, { color: theme.text, textAlign: 'right' }]}
+                          numberOfLines={1}>
+                          {item.guest_team_name ?? 'Tu Equipo'}
+                        </Text>
+                      </View>
+
+                      {item.discord_channel ? (
+                        <View
+                          style={[
+                            styles.discordMiniBar,
+                            { backgroundColor: 'rgba(88, 101, 242, 0.14)', borderColor: 'rgba(88, 101, 242, 0.35)' },
+                          ]}>
+                          <View style={styles.discordDot} />
+                          <Text style={styles.discordMiniText} numberOfLines={1}>
+                            {item.discord_channel.channel_name}
+                          </Text>
+                          {item.roster_checkin ? (
+                            <Text style={[styles.checkinMiniTag, { color: theme.success }]}>
+                              {item.roster_checkin.guest_confirmed_count}/
+                              {item.roster_checkin.required_players} {t('scrims.rosterReady')}
+                            </Text>
+                          ) : null}
+                        </View>
+                      ) : null}
+
+                      <ActionPill
+                        label={
+                          item.result?.verified
+                            ? `✓ ${t('scrims.verifiedBadge')}`
+                            : t('scrims.openRoom')
+                        }
+                        variant={item.result?.verified ? 'secondary' : 'primary'}
+                        onPress={() => setActiveRoomChallenge(item)}
+                      />
+                    </AthetiksCard>
+                  ))}
+                </View>
+              ) : null}
+
+              {/* Open Scrim Finder */}
+              <View style={styles.groupBlock}>
+                <Text style={[styles.sectionEyebrow, { color: theme.textSecondary }]}>
+                  {t('scrims.openFinderTitle')} ({openChallenges.length})
+                </Text>
+                {openChallenges.map((item) => (
+                  <AthetiksCard key={item.id} style={styles.scrimCard}>
+                    <View style={styles.rowBetween}>
+                      <GameBadge name={item.game_name} slug={item.game_slug} />
+                      <View style={[styles.reliabilityPill, { backgroundColor: theme.successSoft }]}>
+                        <Text style={[styles.reliabilityText, { color: theme.success }]}>
+                          ✓ {item.host_reliability_pct}% {t('scrims.reliable')}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.rowBetween}>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={[styles.hostTeamTitle, { color: theme.text }]}>
+                          {item.host_team_name}
+                        </Text>
+                        <Text style={[styles.subMeta, { color: theme.textMuted }]}>
+                          {item.rank_requirement} · {item.region} · BO{item.best_of}
+                        </Text>
+                      </View>
+                      <Text style={[styles.timeBadge, { color: theme.accentBright }]}>
+                        {item.scheduled_time_label}
+                      </Text>
+                    </View>
+
+                    {item.notes ? (
+                      <Text style={[styles.notesText, { color: theme.textSecondary }]}>
+                        {item.notes}
+                      </Text>
+                    ) : null}
+
+                    <ActionPill
+                      label={t('scrims.acceptScrim')}
+                      disabled={acceptChallengeMutation.isPending}
+                      onPress={() => acceptChallengeMutation.mutate(item.id)}
+                    />
+                  </AthetiksCard>
                 ))}
               </View>
             </View>
-
-            <View style={styles.kpiGrid}>
-              <MetricTile label="Win Rate" value="64%" tone="success" />
-              <MetricTile label="KDA" value="1.42" tone="accent" />
-            </View>
-            <View style={styles.kpiGrid}>
-              <MetricTile label="ADR" value="162" />
-              <MetricTile label="HS %" value="31%" />
-            </View>
-
-            <AthetiksCard>
-              <Text style={[styles.groupTitle, { color: theme.textSecondary }]}>
-                {t('scrims.byMap')}
-              </Text>
-              {PREVIEW_MAPS.map((entry) => (
-                <View key={entry.map} style={styles.mapRow}>
-                  <View style={styles.rowBetween}>
-                    <Text style={[styles.rowPrimary, { color: theme.text }]}>
-                      {entry.map}
-                      <Text style={{ color: theme.textMuted, fontWeight: '500' }}>
-                        {' '}
-                        · {entry.matches} {t('scrims.matchesCount')}
-                      </Text>
-                    </Text>
-                    <Text style={[styles.tabularSmall, { color: theme.text }]}>
-                      {entry.winRate}%
-                    </Text>
-                  </View>
-                  <View
+          )
+        ) : mainTab === 'lft' ? (
+          /* TAB 2: BUSCO EQUIPO (LFT / LFP) */
+          <View style={styles.sectionStack}>
+            <View style={styles.subPillRow}>
+              {(
+                [
+                  { key: 'all', label: t('common.all') },
+                  { key: 'lft', label: t('scrims.lftPlayers') },
+                  { key: 'lfp', label: t('scrims.lfpTeams') },
+                ] as const
+              ).map((opt) => {
+                const active = lftKindFilter === opt.key;
+                return (
+                  <Pressable
+                    key={opt.key}
+                    onPress={() => setLftKindFilter(opt.key)}
                     style={[
-                      styles.progressTrack,
-                      { backgroundColor: theme.backgroundElevated },
+                      styles.subPill,
+                      {
+                        backgroundColor: active ? theme.accentSoft : theme.backgroundCard,
+                        borderColor: active ? theme.accent : theme.border,
+                      },
                     ]}>
-                    <View
+                    <Text
                       style={[
-                        styles.progressFill,
-                        {
-                          backgroundColor: entry.winRate >= 50 ? theme.success : theme.loss,
-                          width: `${entry.winRate}%`,
-                        },
+                        styles.subPillText,
+                        { color: active ? theme.accentBright : theme.textSecondary },
                       ]}
-                    />
+                      numberOfLines={1}>
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {lftListings.map((item) => {
+              const isLft = item.kind === 'lft';
+              const copied = copiedDiscordId === item.id;
+              return (
+                <AthetiksCard key={item.id} style={styles.scrimCard}>
+                  <View style={styles.rowBetween}>
+                    <View style={styles.badgeRow}>
+                      <View
+                        style={[
+                          styles.kindBadge,
+                          { backgroundColor: isLft ? theme.accentSoft : theme.proSoft },
+                        ]}>
+                        <Text
+                          style={[
+                            styles.kindBadgeText,
+                            { color: isLft ? theme.accentBright : theme.pro },
+                          ]}>
+                          {isLft ? 'LFT' : 'LFP'}
+                        </Text>
+                      </View>
+                      <GameBadge name={item.game_name} slug={item.game_slug} />
+                    </View>
+                    <Text style={[styles.reliabilityText, { color: theme.success }]}>
+                      ✓ {item.reliability_pct}%
+                    </Text>
                   </View>
-                </View>
-              ))}
-            </AthetiksCard>
-          </View>
-        ) : statsQuery.isLoading || scrimmagesQuery.isLoading ? (
-          <ScrimsDashboardSkeleton />
-        ) : (
-          <>
-            {recentForm.length > 0 ? (
-              <View style={styles.rowBetween}>
-                <Text style={[styles.groupTitle, { color: theme.textSecondary }]}>
-                  {t('scrims.recentForm')}
-                </Text>
-                <View style={styles.streakRow}>
-                  {recentForm.map((res, idx) => (
-                    <View
-                      key={idx}
+
+                  <Text style={[styles.hostTeamTitle, { color: theme.text }]}>{item.title}</Text>
+                  <Text style={[styles.subMeta, { color: theme.textSecondary }]}>
+                    {countryCodeToFlag(item.country_code)} {item.author_handle} ·{' '}
+                    {item.role_needed_or_played} · {item.rank_label}
+                  </Text>
+                  <Text style={[styles.notesText, { color: theme.textMuted }]}>{item.bio}</Text>
+
+                  <View style={styles.rowBetween}>
+                    <Text style={[styles.subMeta, { color: theme.textMuted }]}>
+                      {item.region} · {item.availability}
+                    </Text>
+                    <Pressable
+                      onPress={() => handleCopyDiscord(item)}
                       style={[
-                        styles.streakPill,
+                        styles.discordCopyBtn,
                         {
-                          backgroundColor:
-                            res === 'W'
-                              ? theme.successSoft
-                              : res === 'D'
-                                ? theme.backgroundElevated
-                                : theme.lossSoft,
+                          backgroundColor: copied
+                            ? theme.successSoft
+                            : 'rgba(88, 101, 242, 0.16)',
+                          borderColor: copied ? theme.success : 'rgba(88, 101, 242, 0.45)',
                         },
                       ]}>
                       <Text
                         style={[
-                          styles.streakText,
-                          {
-                            color:
-                              res === 'W'
-                                ? theme.success
-                                : res === 'D'
-                                  ? theme.textSecondary
-                                  : theme.loss,
-                          },
+                          styles.discordCopyText,
+                          { color: copied ? theme.success : '#9EB0FF' },
                         ]}>
-                        {res}
+                        {copied ? `✓ ${item.discord_handle}` : `${t('scrims.contactDiscord')}`}
                       </Text>
-                    </View>
-                  ))}
+                    </Pressable>
+                  </View>
+                </AthetiksCard>
+              );
+            })}
+          </View>
+        ) : (
+          /* TAB 3: MIS STATS (LINKED ACCOUNTS + TELEMETRY) */
+          <View style={styles.sectionStack}>
+            <LinkedAccountsCard />
+
+            {accessToken && stats ? (
+              <>
+                <View style={styles.kpiRow}>
+                  <MetricTile label="Win Rate" value={`${stats.win_rate_percentage}%`} tone="accent" />
+                  <MetricTile
+                    label="KDA"
+                    value={String(stats.average_kill_death_assist_ratio)}
+                    tone="success"
+                  />
+                  <MetricTile label="Scrims" value={String(stats.total_matches_count)} />
                 </View>
-              </View>
-            ) : null}
 
-            <View style={styles.kpiGrid}>
-              <MetricTile
-                label="Win Rate"
-                value={`${summary?.win_rate_percentage ?? 0}%`}
-                tone={(summary?.win_rate_percentage ?? 0) >= 50 ? 'success' : 'live'}
-              />
-              <MetricTile
-                label="KDA"
-                value={String(summary?.average_kill_death_assist_ratio ?? 0)}
-                tone="accent"
-              />
-            </View>
-            <View style={styles.kpiGrid}>
-              <MetricTile
-                label="ADR"
-                value={
-                  summary?.average_damage_per_round != null
-                    ? String(summary.average_damage_per_round)
-                    : '—'
-                }
-              />
-              <MetricTile
-                label="HS %"
-                value={
-                  summary?.average_headshot_percentage != null
-                    ? `${summary.average_headshot_percentage}%`
-                    : '—'
-                }
-              />
-            </View>
+                {stats.by_map.length > 0 ? (
+                  <AthetiksCard style={styles.scrimCard}>
+                    <Text style={[styles.hostTeamTitle, { color: theme.text }]}>
+                      {t('scrims.byMap')}
+                    </Text>
+                    {stats.by_map.map((m) => (
+                      <View key={m.map_name} style={styles.mapBarBlock}>
+                        <View style={styles.rowBetween}>
+                          <Text style={[styles.mapBarLabel, { color: theme.text }]}>
+                            {m.map_name} ({m.matches_count})
+                          </Text>
+                          <Text style={[styles.mapBarPct, { color: theme.accentBright }]}>
+                            {m.win_rate_percentage}%
+                          </Text>
+                        </View>
+                        <View
+                          style={[styles.barTrack, { backgroundColor: theme.backgroundElevated }]}>
+                          <View
+                            style={[
+                              styles.barFill,
+                              {
+                                width: `${m.win_rate_percentage}%`,
+                                backgroundColor: theme.accent,
+                              },
+                            ]}
+                          />
+                        </View>
+                      </View>
+                    ))}
+                  </AthetiksCard>
+                ) : null}
 
-            {summary && summary.by_map.length > 0 ? (
-              <AthetiksCard>
-                <Text style={[styles.groupTitle, { color: theme.textSecondary }]}>
+                {scrimmages.length > 0 ? (
+                  <AthetiksCard style={styles.scrimCard}>
+                    <Text style={[styles.hostTeamTitle, { color: theme.text }]}>
+                      {t('scrims.history')} ({scrimmages.length})
+                    </Text>
+                    {scrimmages.slice(0, 6).map((s) => (
+                      <View key={s.id} style={styles.rowBetween}>
+                        <Text style={[styles.subMeta, { color: theme.text }]}>
+                          {s.map_name} {s.opponent_team_name ? `vs ${s.opponent_team_name}` : ''}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.mapBarPct,
+                            {
+                              color:
+                                s.match_outcome === 'victory' ? theme.success : theme.live,
+                            },
+                          ]}>
+                          {s.rounds_won_count} – {s.rounds_lost_count}
+                        </Text>
+                      </View>
+                    ))}
+                  </AthetiksCard>
+                ) : null}
+              </>
+            ) : (
+              <AthetiksCard style={styles.scrimCard}>
+                <Text style={[styles.hostTeamTitle, { color: theme.text }]}>
                   {t('scrims.byMap')}
                 </Text>
-                {summary.by_map.map((entry) => (
-                  <View key={entry.map_name} style={styles.mapRow}>
+                {PREVIEW_MAPS.map((m) => (
+                  <View key={m.map} style={styles.mapBarBlock}>
                     <View style={styles.rowBetween}>
-                      <Text style={[styles.rowPrimary, { color: theme.text }]}>
-                        {entry.map_name}
-                        <Text style={{ color: theme.textMuted, fontWeight: '500' }}>
-                          {' '}
-                          · {entry.matches_count}
-                        </Text>
+                      <Text style={[styles.mapBarLabel, { color: theme.text }]}>
+                        {m.map} ({m.matches})
                       </Text>
-                      <Text style={[styles.tabularSmall, { color: theme.text }]}>
-                        {entry.win_rate_percentage}%
+                      <Text style={[styles.mapBarPct, { color: theme.accentBright }]}>
+                        {m.winRate}%
                       </Text>
                     </View>
-                    <View
-                      style={[
-                        styles.progressTrack,
-                        { backgroundColor: theme.backgroundElevated },
-                      ]}>
+                    <View style={[styles.barTrack, { backgroundColor: theme.backgroundElevated }]}>
                       <View
                         style={[
-                          styles.progressFill,
-                          {
-                            backgroundColor:
-                              entry.win_rate_percentage >= 50 ? theme.success : theme.loss,
-                            width: `${Math.min(100, entry.win_rate_percentage)}%`,
-                          },
+                          styles.barFill,
+                          { width: `${m.winRate}%`, backgroundColor: theme.accent },
                         ]}
                       />
                     </View>
                   </View>
                 ))}
               </AthetiksCard>
-            ) : null}
-
-            {summary && summary.by_role.length > 0 ? (
-              <AthetiksCard>
-                <Text style={[styles.groupTitle, { color: theme.textSecondary }]}>
-                  {t('scrims.byRole')}
-                </Text>
-                {summary.by_role.map((roleRow, index) => (
-                  <View key={roleRow.played_role}>
-                    {index > 0 ? <HairlineDivider /> : null}
-                    <View style={[styles.rowBetween, { paddingVertical: 8 }]}>
-                      <Text style={[styles.rowPrimary, { color: theme.text }]}>
-                        {roleRow.played_role}
-                      </Text>
-                      <Text style={[styles.tabularSmall, { color: theme.textSecondary }]}>
-                        WR {roleRow.win_rate_percentage}% · KDA {roleRow.kill_death_assist_ratio}
-                      </Text>
-                    </View>
-                  </View>
-                ))}
-              </AthetiksCard>
-            ) : null}
-
-            {scrimmages.length === 0 ? (
-              <AthetiksCard>
-                <Text style={[styles.rowPrimary, { color: theme.text }]}>
-                  {t('scrims.emptyTitle')}
-                </Text>
-                <Text style={[styles.bodyMuted, { color: theme.textSecondary }]}>
-                  {t('scrims.emptyBody')}
-                </Text>
-              </AthetiksCard>
-            ) : (
-              <View style={styles.sectionStack}>
-                <Text style={[styles.groupTitle, { color: theme.textSecondary }]}>
-                  {t('scrims.history')}
-                </Text>
-                <View
-                  style={[
-                    styles.groupedList,
-                    { backgroundColor: theme.backgroundCard, borderColor: theme.border },
-                  ]}>
-                  {scrimmages.map((match, index) => {
-                    const perf = match.player_performances[0];
-                    const isWin = match.match_outcome === 'victory';
-                    const isDraw = match.match_outcome === 'draw';
-                    const outcomeColor = isWin
-                      ? theme.success
-                      : isDraw
-                        ? theme.textSecondary
-                        : theme.loss;
-
-                    return (
-                      <View key={match.id}>
-                        {index > 0 ? <HairlineDivider /> : null}
-                        <View style={styles.matchHistoryRow}>
-                          <View style={styles.rowBetween}>
-                            <Text style={[styles.metaLabel, { color: theme.textMuted }]}>
-                              {match.game?.full_name ?? 'Game'} · {match.map_name}
-                            </Text>
-                            <Text style={[styles.outcomeLabel, { color: outcomeColor }]}>
-                              {isWin ? 'W' : isDraw ? 'D' : 'L'} {match.rounds_won_count}–
-                              {match.rounds_lost_count}
-                            </Text>
-                          </View>
-
-                          <View style={styles.rowBetween}>
-                            <Text style={[styles.rowPrimary, { color: theme.text }]}>
-                              {match.opponent_team_name
-                                ? `vs ${match.opponent_team_name}`
-                                : match.match_category.replaceAll('_', ' ')}
-                            </Text>
-                            {perf ? (
-                              <Text style={[styles.tabularSmall, { color: theme.textSecondary }]}>
-                                {perf.eliminations_count}/{perf.deaths_count}/{perf.assists_count}
-                              </Text>
-                            ) : null}
-                          </View>
-
-                          {perf ? (
-                            <View style={styles.rowBetween}>
-                              <Text style={[styles.metaLabel, { color: theme.textMuted }]}>
-                                {perf.played_role}
-                                {perf.average_damage_per_round != null
-                                  ? ` · ${perf.average_damage_per_round} ADR`
-                                  : ''}
-                                {perf.headshot_percentage != null
-                                  ? ` · ${perf.headshot_percentage}% HS`
-                                  : ''}
-                              </Text>
-                              <Pressable onPress={() => deleteScrimmageMutation.mutate(match.id)}>
-                                <Text style={[styles.deleteLink, { color: theme.textMuted }]}>
-                                  {t('common.delete')}
-                                </Text>
-                              </Pressable>
-                            </View>
-                          ) : null}
-                        </View>
-                      </View>
-                    );
-                  })}
-                </View>
-              </View>
             )}
-          </>
+          </View>
         )}
       </ScrollView>
 
-      {/* Arena Dark Log Scrimmage Sheet */}
+      {/* Scrim Room Modal (Discord Channel + Map Veto + Result + AI Scoreboard Scanner) */}
+      <ScrimRoomModal
+        challenge={activeRoomChallenge}
+        visible={Boolean(activeRoomChallenge)}
+        captainHandle={captainHandle}
+        onClose={() => setActiveRoomChallenge(null)}
+        onChallengeUpdated={(updated) => {
+          setActiveRoomChallenge(updated);
+          queryClient.invalidateQueries({ queryKey: ['scrim-hub-challenges'] });
+        }}
+      />
+
+      {/* My Team (Roster) Manager Modal */}
+      <Modal
+        visible={myTeamOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setMyTeamOpen(false)}>
+        <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
+          <ScrollView contentContainerStyle={styles.modalContent}>
+            <View style={styles.rowBetween}>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>
+                {t('scrims.myTeamTitle')}
+              </Text>
+              <Pressable onPress={() => setMyTeamOpen(false)}>
+                <Text style={[styles.cancelText, { color: theme.accentBright }]}>
+                  {t('common.cancel')}
+                </Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.twoCol}>
+              <TextInput
+                value={editTeamName}
+                onChangeText={setEditTeamName}
+                placeholder="Nombre del equipo"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, { flex: 2, backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+              />
+              <TextInput
+                value={editTeamTag}
+                onChangeText={setEditTeamTag}
+                maxLength={5}
+                autoCapitalize="characters"
+                placeholder="TAG"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, { flex: 1, backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+              />
+            </View>
+
+            <AthetiksCard style={styles.scrimCard}>
+              <Text style={[styles.hostTeamTitle, { color: theme.text }]}>
+                Titulares ({myTeam.members.length + 1}/5)
+              </Text>
+              <Text style={[styles.subMeta, { color: theme.accentBright }]}>
+                ★ {captainHandle} (Capitán)
+              </Text>
+              {myTeam.members.map((m) => (
+                <View key={m.handle} style={styles.rowBetween}>
+                  <Text style={[styles.subMeta, { color: theme.text }]}>
+                    {m.handle} · {m.role}
+                  </Text>
+                  <Pressable
+                    onPress={() =>
+                      updateMyTeam({
+                        ...myTeam,
+                        members: myTeam.members.filter((x) => x.handle !== m.handle),
+                      })
+                    }>
+                    <Text style={[styles.subMeta, { color: theme.live }]}>✕</Text>
+                  </Pressable>
+                </View>
+              ))}
+
+              <View style={styles.twoCol}>
+                <TextInput
+                  value={newMemberHandle}
+                  onChangeText={setNewMemberHandle}
+                  placeholder="Agregar compañero (handle)"
+                  placeholderTextColor={theme.textMuted}
+                  style={[styles.input, { flex: 2, backgroundColor: theme.backgroundElevated, borderColor: theme.border, color: theme.text }]}
+                />
+                <TextInput
+                  value={newMemberRole}
+                  onChangeText={setNewMemberRole}
+                  placeholder="Rol"
+                  placeholderTextColor={theme.textMuted}
+                  style={[styles.input, { flex: 1, backgroundColor: theme.backgroundElevated, borderColor: theme.border, color: theme.text }]}
+                />
+              </View>
+              <ActionPill
+                label="+ Agregar al Roster"
+                variant="secondary"
+                disabled={!newMemberHandle.trim()}
+                onPress={() => {
+                  updateMyTeam({
+                    ...myTeam,
+                    teamName: editTeamName.trim() || myTeam.teamName,
+                    teamTag: editTeamTag.trim().toUpperCase() || myTeam.teamTag,
+                    members: [
+                      ...myTeam.members,
+                      { handle: newMemberHandle.trim(), role: newMemberRole.trim() || 'Flex' },
+                    ],
+                  });
+                  setNewMemberHandle('');
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                }}
+              />
+            </AthetiksCard>
+
+            <ActionPill
+              label={t('common.save')}
+              onPress={() => {
+                updateMyTeam({
+                  ...myTeam,
+                  teamName: editTeamName.trim() || 'Tu Equipo',
+                  teamTag: editTeamTag.trim().toUpperCase() || 'GHUB',
+                });
+                setMyTeamOpen(false);
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+              }}
+            />
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+
+      {/* Post New Open Scrim Modal */}
+      <Modal
+        visible={postScrimOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setPostScrimOpen(false)}>
+        <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
+          <ScrollView contentContainerStyle={styles.modalContent}>
+            <View style={styles.rowBetween}>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>
+                {t('scrims.postScrim')}
+              </Text>
+              <Pressable onPress={() => setPostScrimOpen(false)}>
+                <Text style={[styles.cancelText, { color: theme.accentBright }]}>
+                  {t('common.cancel')}
+                </Text>
+              </Pressable>
+            </View>
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+              {sortedGames.slice(0, 8).map((g) => (
+                <Pressable
+                  key={g.id}
+                  onPress={() => setScrimGameSlug(g.slug)}
+                  style={[
+                    styles.filterPill,
+                    {
+                      backgroundColor: scrimGameSlug === g.slug ? theme.accent : theme.backgroundCard,
+                      borderColor: scrimGameSlug === g.slug ? theme.accent : theme.border,
+                    },
+                  ]}>
+                  <Text
+                    style={[
+                      styles.filterText,
+                      { color: scrimGameSlug === g.slug ? theme.accentContrast : theme.textSecondary },
+                    ]}>
+                    {g.full_name}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+
+            <TextInput
+              value={scrimTeamName}
+              onChangeText={setScrimTeamName}
+              placeholder="Nombre de tu equipo (ej. Valkyrie MX)"
+              placeholderTextColor={theme.textMuted}
+              style={[styles.input, { backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+            />
+            <View style={styles.twoCol}>
+              <TextInput
+                value={scrimRegion}
+                onChangeText={setScrimRegion}
+                placeholder="Región (LATAM / NA)"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, { flex: 1, backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+              />
+              <TextInput
+                value={scrimRank}
+                onChangeText={setScrimRank}
+                placeholder="Rango (Ascendant+)"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, { flex: 1, backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+              />
+            </View>
+            <TextInput
+              value={scrimTime}
+              onChangeText={setScrimTime}
+              placeholder="Horario (ej. Hoy · 21:30)"
+              placeholderTextColor={theme.textMuted}
+              style={[styles.input, { backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+            />
+            <View style={styles.subPillRow}>
+              {([1, 3, 5] as const).map((bo) => (
+                <Pressable
+                  key={bo}
+                  onPress={() => setScrimBo(bo)}
+                  style={[
+                    styles.subPill,
+                    {
+                      backgroundColor: scrimBo === bo ? theme.accentSoft : theme.backgroundCard,
+                      borderColor: scrimBo === bo ? theme.accent : theme.border,
+                    },
+                  ]}>
+                  <Text style={[styles.subPillText, { color: scrimBo === bo ? theme.accentBright : theme.textSecondary }]}>
+                    BO{bo}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            {/* Veto Mode Selector: Official Game Rules vs GamingHub Quick */}
+            <View style={styles.subPillRow}>
+              {(
+                [
+                  { key: 'official', label: t('scrims.vetoOfficial') },
+                  { key: 'gaminghub_quick', label: t('scrims.vetoQuick') },
+                ] as const
+              ).map((vm) => (
+                <Pressable
+                  key={vm.key}
+                  onPress={() => setScrimVetoMode(vm.key)}
+                  style={[
+                    styles.subPill,
+                    {
+                      backgroundColor:
+                        scrimVetoMode === vm.key ? theme.accentSoft : theme.backgroundCard,
+                      borderColor: scrimVetoMode === vm.key ? theme.accent : theme.border,
+                    },
+                  ]}>
+                  <Text
+                    style={[
+                      styles.subPillText,
+                      { color: scrimVetoMode === vm.key ? theme.accentBright : theme.textSecondary },
+                    ]}>
+                    {vm.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <TextInput
+              value={scrimNotes}
+              onChangeText={setScrimNotes}
+              placeholder="Notas (servidor, formato, reglas...)"
+              placeholderTextColor={theme.textMuted}
+              style={[styles.input, { backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+            />
+            <ActionPill
+              label={t('scrims.postScrim')}
+              disabled={createChallengeMutation.isPending}
+              onPress={() => createChallengeMutation.mutate()}
+            />
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+
+      {/* Post LFT / LFP Modal */}
+      <Modal
+        visible={postLftOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setPostLftOpen(false)}>
+        <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
+          <ScrollView contentContainerStyle={styles.modalContent}>
+            <View style={styles.rowBetween}>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>
+                {t('scrims.postLft')}
+              </Text>
+              <Pressable onPress={() => setPostLftOpen(false)}>
+                <Text style={[styles.cancelText, { color: theme.accentBright }]}>
+                  {t('common.cancel')}
+                </Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.subPillRow}>
+              <Pressable
+                onPress={() => setLftKind('lft')}
+                style={[
+                  styles.subPill,
+                  {
+                    backgroundColor: lftKind === 'lft' ? theme.accentSoft : theme.backgroundCard,
+                    borderColor: lftKind === 'lft' ? theme.accent : theme.border,
+                  },
+                ]}>
+                <Text style={[styles.subPillText, { color: lftKind === 'lft' ? theme.accentBright : theme.textSecondary }]}>
+                  {t('scrims.lftPlayers')}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setLftKind('lfp')}
+                style={[
+                  styles.subPill,
+                  {
+                    backgroundColor: lftKind === 'lfp' ? theme.proSoft : theme.backgroundCard,
+                    borderColor: lftKind === 'lfp' ? theme.proBorder : theme.border,
+                  },
+                ]}>
+                <Text style={[styles.subPillText, { color: lftKind === 'lfp' ? theme.pro : theme.textSecondary }]}>
+                  {t('scrims.lfpTeams')}
+                </Text>
+              </Pressable>
+            </View>
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+              {sortedGames.slice(0, 8).map((g) => (
+                <Pressable
+                  key={g.id}
+                  onPress={() => setLftGameSlug(g.slug)}
+                  style={[
+                    styles.filterPill,
+                    {
+                      backgroundColor: lftGameSlug === g.slug ? theme.accent : theme.backgroundCard,
+                      borderColor: lftGameSlug === g.slug ? theme.accent : theme.border,
+                    },
+                  ]}>
+                  <Text
+                    style={[
+                      styles.filterText,
+                      { color: lftGameSlug === g.slug ? theme.accentContrast : theme.textSecondary },
+                    ]}>
+                    {g.full_name}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+
+            <TextInput
+              value={lftTitle}
+              onChangeText={setLftTitle}
+              placeholder="Título (ej. Duelist Immortal busca equipo para Premier)"
+              placeholderTextColor={theme.textMuted}
+              style={[styles.input, { backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+            />
+            <View style={styles.twoCol}>
+              <TextInput
+                value={lftRole}
+                onChangeText={setLftRole}
+                placeholder="Rol (Duelist, IGL, AWPer)"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, { flex: 1, backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+              />
+              <TextInput
+                value={lftRank}
+                onChangeText={setLftRank}
+                placeholder="Rango"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, { flex: 1, backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+              />
+            </View>
+            <View style={styles.twoCol}>
+              <TextInput
+                value={lftRegion}
+                onChangeText={setLftRegion}
+                placeholder="Región"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, { flex: 1, backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+              />
+              <TextInput
+                value={lftDiscord}
+                onChangeText={setLftDiscord}
+                placeholder="Discord (@usuario)"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, { flex: 1, backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+              />
+            </View>
+            <TextInput
+              value={lftAvailability}
+              onChangeText={setLftAvailability}
+              placeholder="Horario disponible"
+              placeholderTextColor={theme.textMuted}
+              style={[styles.input, { backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+            />
+            <TextInput
+              value={lftBio}
+              onChangeText={setLftBio}
+              placeholder="Experiencia, mains y objetivos..."
+              placeholderTextColor={theme.textMuted}
+              multiline
+              style={[styles.input, { minHeight: 72, backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+            />
+            <ActionPill
+              label={t('scrims.postLft')}
+              disabled={createLftMutation.isPending}
+              onPress={() => createLftMutation.mutate()}
+            />
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+
+      {/* Manual Telemetry Log Modal (for signed-in users) */}
       <Modal
         visible={logOpen}
         animationType="slide"
-        transparent
+        presentationStyle="pageSheet"
         onRequestClose={() => setLogOpen(false)}>
-        <View style={styles.modalBackdrop}>
-          <View
-            style={[
-              styles.modalSheet,
-              { backgroundColor: theme.backgroundElement, borderColor: theme.border },
-            ]}>
-            <View style={[styles.grabber, { backgroundColor: theme.borderStrong }]} />
-            <ScrollView
-              contentContainerStyle={styles.modalContent}
-              keyboardShouldPersistTaps="handled">
-              <View style={styles.rowBetween}>
-                <Text style={[styles.modalTitle, { color: theme.text }]}>
-                  {t('common.register')}
+        <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
+          <ScrollView contentContainerStyle={styles.modalContent}>
+            <View style={styles.rowBetween}>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>
+                {t('common.register')}
+              </Text>
+              <Pressable onPress={() => setLogOpen(false)}>
+                <Text style={[styles.cancelText, { color: theme.accentBright }]}>
+                  {t('common.cancel')}
                 </Text>
-                <Pressable onPress={() => setLogOpen(false)} hitSlop={12}>
-                  <Text style={{ color: theme.textSecondary, fontWeight: '700' }}>
-                    {t('common.cancel')}
+              </Pressable>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+              {sortedGames.slice(0, 8).map((g) => (
+                <Pressable
+                  key={g.id}
+                  onPress={() => setFormGameId(g.id)}
+                  style={[
+                    styles.filterPill,
+                    {
+                      backgroundColor: activeFormGame?.id === g.id ? theme.accent : theme.backgroundCard,
+                      borderColor: activeFormGame?.id === g.id ? theme.accent : theme.border,
+                    },
+                  ]}>
+                  <Text
+                    style={[
+                      styles.filterText,
+                      { color: activeFormGame?.id === g.id ? theme.accentContrast : theme.textSecondary },
+                    ]}>
+                    {g.full_name}
                   </Text>
                 </Pressable>
-              </View>
-
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.chipRow}>
-                {games.map((game) => {
-                  const selected = activeFormGame?.id === game.id;
-                  return (
-                    <Pressable
-                      key={game.id}
-                      onPress={() => {
-                        setFormGameId(game.id);
-                        setMapName(game.available_maps[0] ?? '');
-                        setPlayedRole(game.available_roles[0] ?? '');
-                      }}
-                      style={[
-                        styles.filterPill,
-                        {
-                          backgroundColor: selected ? theme.accent : theme.backgroundCard,
-                          borderColor: selected ? theme.accent : theme.border,
-                        },
-                      ]}>
-                      <Text
-                        style={[
-                          styles.filterText,
-                          { color: selected ? theme.accentContrast : theme.textSecondary },
-                        ]}>
-                        {game.full_name}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-
-              <Text style={[styles.fieldLabel, { color: theme.textMuted }]}>Mapa</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.chipRow}>
-                {(activeFormGame?.available_maps ?? []).map((mapOption) => (
-                  <Pressable
-                    key={mapOption}
-                    onPress={() => setMapName(mapOption)}
-                    style={[
-                      styles.filterPill,
-                      {
-                        backgroundColor:
-                          mapName === mapOption ? theme.accent : theme.backgroundCard,
-                        borderColor: mapName === mapOption ? theme.accent : theme.border,
-                      },
-                    ]}>
-                    <Text
-                      style={[
-                        styles.filterText,
-                        {
-                          color:
-                            mapName === mapOption ? theme.accentContrast : theme.textSecondary,
-                        },
-                      ]}>
-                      {mapOption}
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-
-              <Text style={[styles.fieldLabel, { color: theme.textMuted }]}>{t('coach.role')}</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.chipRow}>
-                {(activeFormGame?.available_roles ?? []).map((roleOption) => (
-                  <Pressable
-                    key={roleOption}
-                    onPress={() => setPlayedRole(roleOption)}
-                    style={[
-                      styles.filterPill,
-                      {
-                        backgroundColor:
-                          playedRole === roleOption ? theme.accent : theme.backgroundCard,
-                        borderColor: playedRole === roleOption ? theme.accent : theme.border,
-                      },
-                    ]}>
-                    <Text
-                      style={[
-                        styles.filterText,
-                        {
-                          color:
-                            playedRole === roleOption ? theme.accentContrast : theme.textSecondary,
-                        },
-                      ]}>
-                      {roleOption}
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-
-              <View style={styles.twoCol}>
-                {(['team_scrimmage', 'solo_ranked'] as const).map((cat) => (
-                  <Pressable
-                    key={cat}
-                    onPress={() => setCategory(cat)}
-                    style={[
-                      styles.modeBtn,
-                      {
-                        backgroundColor: category === cat ? theme.accent : theme.backgroundCard,
-                        borderColor: category === cat ? theme.accent : theme.border,
-                      },
-                    ]}>
-                    <Text
-                      style={[
-                        styles.filterText,
-                        { color: category === cat ? theme.accentContrast : theme.textSecondary },
-                      ]}>
-                      {cat === 'team_scrimmage' ? 'Team Scrim' : 'Solo Ranked'}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-
-              <TextInput
-                value={opponentName}
-                onChangeText={setOpponentName}
-                placeholder="Opponent / Rival"
-                placeholderTextColor={theme.textMuted}
-                style={[
-                  styles.input,
-                  {
-                    backgroundColor: theme.backgroundCard,
-                    borderColor: theme.border,
-                    color: theme.text,
-                  },
-                ]}
-              />
-
-              <View style={styles.twoCol}>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={[styles.fieldLabel, { color: theme.textMuted }]}>Rounds Won</Text>
-                  <TextInput
-                    value={roundsWon}
-                    onChangeText={setRoundsWon}
-                    keyboardType="numeric"
-                    style={[
-                      styles.input,
-                      {
-                        backgroundColor: theme.backgroundCard,
-                        borderColor: theme.border,
-                        color: theme.text,
-                      },
-                    ]}
-                  />
-                </View>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={[styles.fieldLabel, { color: theme.textMuted }]}>Rounds Lost</Text>
-                  <TextInput
-                    value={roundsLost}
-                    onChangeText={setRoundsLost}
-                    keyboardType="numeric"
-                    style={[
-                      styles.input,
-                      {
-                        backgroundColor: theme.backgroundCard,
-                        borderColor: theme.border,
-                        color: theme.text,
-                      },
-                    ]}
-                  />
-                </View>
-              </View>
-
-              <View style={styles.threeCol}>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={[styles.fieldLabel, { color: theme.textMuted }]}>Kills</Text>
-                  <TextInput
-                    value={kills}
-                    onChangeText={setKills}
-                    keyboardType="numeric"
-                    style={[
-                      styles.input,
-                      {
-                        backgroundColor: theme.backgroundCard,
-                        borderColor: theme.border,
-                        color: theme.text,
-                      },
-                    ]}
-                  />
-                </View>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={[styles.fieldLabel, { color: theme.textMuted }]}>Deaths</Text>
-                  <TextInput
-                    value={deaths}
-                    onChangeText={setDeaths}
-                    keyboardType="numeric"
-                    style={[
-                      styles.input,
-                      {
-                        backgroundColor: theme.backgroundCard,
-                        borderColor: theme.border,
-                        color: theme.text,
-                      },
-                    ]}
-                  />
-                </View>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={[styles.fieldLabel, { color: theme.textMuted }]}>Assists</Text>
-                  <TextInput
-                    value={assists}
-                    onChangeText={setAssists}
-                    keyboardType="numeric"
-                    style={[
-                      styles.input,
-                      {
-                        backgroundColor: theme.backgroundCard,
-                        borderColor: theme.border,
-                        color: theme.text,
-                      },
-                    ]}
-                  />
-                </View>
-              </View>
-
-              <View style={styles.twoCol}>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={[styles.fieldLabel, { color: theme.textMuted }]}>ADR</Text>
-                  <TextInput
-                    value={adr}
-                    onChangeText={setAdr}
-                    keyboardType="decimal-pad"
-                    style={[
-                      styles.input,
-                      {
-                        backgroundColor: theme.backgroundCard,
-                        borderColor: theme.border,
-                        color: theme.text,
-                      },
-                    ]}
-                  />
-                </View>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={[styles.fieldLabel, { color: theme.textMuted }]}>HS %</Text>
-                  <TextInput
-                    value={headshotPct}
-                    onChangeText={setHeadshotPct}
-                    keyboardType="decimal-pad"
-                    style={[
-                      styles.input,
-                      {
-                        backgroundColor: theme.backgroundCard,
-                        borderColor: theme.border,
-                        color: theme.text,
-                      },
-                    ]}
-                  />
-                </View>
-              </View>
-
-              <TextInput
-                value={notes}
-                onChangeText={setNotes}
-                placeholder="Notes..."
-                placeholderTextColor={theme.textMuted}
-                multiline
-                style={[
-                  styles.input,
-                  {
-                    minHeight: 64,
-                    textAlignVertical: 'top',
-                    backgroundColor: theme.backgroundCard,
-                    borderColor: theme.border,
-                    color: theme.text,
-                  },
-                ]}
-              />
-
-              <ActionPill
-                label={createScrimmageMutation.isPending ? t('common.saving') : t('common.save')}
-                disabled={createScrimmageMutation.isPending}
-                onPress={() => createScrimmageMutation.mutate()}
-              />
+              ))}
             </ScrollView>
-          </View>
-        </View>
+            <TextInput
+              value={opponentName}
+              onChangeText={setOpponentName}
+              placeholder="Equipo rival"
+              placeholderTextColor={theme.textMuted}
+              style={[styles.input, { backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+            />
+            <View style={styles.twoCol}>
+              <TextInput
+                value={mapName}
+                onChangeText={setMapName}
+                placeholder="Mapa"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, { flex: 1, backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+              />
+              <TextInput
+                value={playedRole}
+                onChangeText={setPlayedRole}
+                placeholder="Rol"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, { flex: 1, backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+              />
+            </View>
+            <View style={styles.twoCol}>
+              <TextInput
+                value={roundsWon}
+                onChangeText={setRoundsWon}
+                keyboardType="numeric"
+                placeholder="Rondas ganadas"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, { flex: 1, backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+              />
+              <TextInput
+                value={roundsLost}
+                onChangeText={setRoundsLost}
+                keyboardType="numeric"
+                placeholder="Rondas perdidas"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, { flex: 1, backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+              />
+            </View>
+            <View style={styles.twoCol}>
+              <TextInput
+                value={kills}
+                onChangeText={setKills}
+                keyboardType="numeric"
+                placeholder="Kills"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, { flex: 1, backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+              />
+              <TextInput
+                value={deaths}
+                onChangeText={setDeaths}
+                keyboardType="numeric"
+                placeholder="Deaths"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, { flex: 1, backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+              />
+              <TextInput
+                value={assists}
+                onChangeText={setAssists}
+                keyboardType="numeric"
+                placeholder="Assists"
+                placeholderTextColor={theme.textMuted}
+                style={[styles.input, { flex: 1, backgroundColor: theme.backgroundCard, borderColor: theme.border, color: theme.text }]}
+              />
+            </View>
+            <ActionPill
+              label={t('common.save')}
+              disabled={createScrimmageMutation.isPending}
+              onPress={() => createScrimmageMutation.mutate()}
+            />
+          </ScrollView>
+        </SafeAreaView>
       </Modal>
     </SafeAreaView>
   );
@@ -874,17 +1355,39 @@ export function ScrimmagesScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { padding: Spacing.three, gap: Spacing.three, paddingBottom: 110 },
-  headerAction: {
+  content: {
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.two,
+    paddingBottom: 112,
+    gap: Spacing.three,
+  },
+  headerCtaBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderRadius: Radius.pill,
   },
-  headerActionText: { fontSize: 13, fontWeight: '700' },
-  chipRow: { gap: Spacing.two, paddingVertical: 2 },
+  headerCtaText: { fontSize: 12, fontWeight: '800' },
+
+  segmentBar: {
+    flexDirection: 'row',
+    padding: 4,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    gap: 4,
+  },
+  segmentItem: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 6,
+    borderRadius: Radius.sm,
+    alignItems: 'center',
+  },
+  segmentLabel: { fontSize: 12, fontWeight: '700' },
+
+  chipRow: { gap: 8, paddingVertical: 2 },
   filterPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -894,83 +1397,118 @@ const styles = StyleSheet.create({
     borderRadius: Radius.pill,
     borderWidth: 1,
   },
-  chipDot: { width: 6, height: 6, borderRadius: 3 },
+  chipDot: { width: 7, height: 7, borderRadius: 4 },
   filterText: { fontSize: 12, fontWeight: '700' },
-  kpiGrid: { flexDirection: 'row', gap: Spacing.two },
+
   sectionStack: { gap: Spacing.three },
-  groupTitle: {
+  groupBlock: { gap: Spacing.two },
+  sectionEyebrow: {
     fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.4,
+    fontWeight: '800',
+    letterSpacing: 0.5,
     textTransform: 'uppercase',
   },
-  streakRow: { flexDirection: 'row', gap: 5 },
-  streakPill: {
-    width: 24,
-    height: 24,
-    borderRadius: Radius.xs,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  streakText: { fontFamily: DisplayFont.bold, fontSize: 11 },
+
+  scrimCard: { padding: Spacing.three, gap: 10 },
   rowBetween: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: Spacing.two,
+    gap: 8,
   },
-  rowPrimary: { fontSize: 15, fontWeight: '700', letterSpacing: -0.2 },
-  bodyMuted: { fontSize: 13, lineHeight: 19 },
-  metaLabel: { fontSize: 12, fontWeight: '600' },
-  tabularSmall: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  mapRow: { gap: 6 },
-  progressTrack: { height: 6, borderRadius: Radius.pill, overflow: 'hidden' },
-  progressFill: { height: '100%', borderRadius: Radius.pill },
-  groupedList: {
-    borderRadius: Radius.md,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  matchHistoryRow: { paddingHorizontal: Spacing.three, paddingVertical: 14, gap: 5 },
-  outcomeLabel: { fontFamily: DisplayFont.bold, fontSize: 13, fontVariant: ['tabular-nums'] },
-  deleteLink: { fontSize: 12, fontWeight: '600' },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.78)',
-    justifyContent: 'flex-end',
-  },
-  modalSheet: {
-    borderTopLeftRadius: Radius.xl,
-    borderTopRightRadius: Radius.xl,
-    borderTopWidth: 1,
-    maxHeight: '92%',
-    paddingTop: Spacing.two,
-  },
-  grabber: {
-    width: 38,
-    height: 4,
-    borderRadius: 999,
-    alignSelf: 'center',
-    marginBottom: Spacing.one,
-  },
-  modalContent: { padding: Spacing.three, gap: Spacing.twoHalf, paddingBottom: Spacing.five },
-  modalTitle: { fontFamily: DisplayFont.bold, fontSize: 20, letterSpacing: -0.4 },
-  fieldLabel: { fontSize: 12, fontWeight: '600' },
-  twoCol: { flexDirection: 'row', gap: Spacing.two },
-  threeCol: { flexDirection: 'row', gap: Spacing.two },
-  modeBtn: {
-    flex: 1,
-    paddingVertical: 10,
+  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  metaPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 3,
     borderRadius: Radius.sm,
     borderWidth: 1,
+  },
+  metaPillText: { fontSize: 10, fontWeight: '800' },
+  timeBadge: { fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  matchupLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  teamLabel: { flex: 1, fontSize: 15, fontWeight: '800' },
+  vsChip: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 16,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+  },
+  discordMiniBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+  },
+  discordDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#5865F2' },
+  discordMiniText: { color: '#9EB0FF', fontSize: 11, fontWeight: '700', fontFamily: 'monospace', flex: 1 },
+  checkinMiniTag: { fontSize: 10, fontWeight: '800' },
+  myTeamBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+  },
+  teamTagBox: {
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: Radius.sm,
+  },
+  teamTagBoxText: { fontSize: 11, fontWeight: '900', letterSpacing: 0.6 },
+  editTeamText: { fontSize: 11, fontWeight: '800' },
+
+  reliabilityPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: Radius.pill },
+  reliabilityText: { fontSize: 11, fontWeight: '800' },
+  hostTeamTitle: { fontSize: 15, fontWeight: '800' },
+  subMeta: { fontSize: 12, fontWeight: '600' },
+  notesText: { fontSize: 12, lineHeight: 17 },
+
+  subPillRow: { flexDirection: 'row', gap: 8 },
+  subPill: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
     alignItems: 'center',
   },
+  subPillText: { fontSize: 11, fontWeight: '800' },
+  kindBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: Radius.sm },
+  kindBadgeText: { fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
+  discordCopyBtn: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+  },
+  discordCopyText: { fontSize: 11, fontWeight: '800' },
+
+  kpiRow: { flexDirection: 'row', gap: 8 },
+  mapBarBlock: { gap: 5 },
+  mapBarLabel: { fontSize: 13, fontWeight: '700' },
+  mapBarPct: { fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  barTrack: { height: 7, borderRadius: 4, overflow: 'hidden' },
+  barFill: { height: '100%', borderRadius: 4 },
+
+  modalContent: { padding: Spacing.four, gap: Spacing.three, paddingBottom: 48 },
+  modalTitle: { fontFamily: DisplayFont.bold, fontSize: 22, fontWeight: '800' },
+  cancelText: { fontSize: 14, fontWeight: '700' },
   input: {
-    borderRadius: Radius.sm,
     borderWidth: 1,
+    borderRadius: Radius.md,
     paddingHorizontal: 13,
     paddingVertical: 11,
     fontSize: 14,
   },
+  twoCol: { flexDirection: 'row', gap: 8 },
 });

@@ -343,6 +343,152 @@ export interface SettingPresetRecord {
   } | null;
 }
 
+export type GamingPlatformId =
+  | 'steam'
+  | 'riot'
+  | 'epic'
+  | 'battlenet'
+  | 'xbox'
+  | 'playstation'
+  | 'discord';
+
+export interface GamingAccountProvider {
+  id: GamingPlatformId;
+  name: string;
+  games_label: string;
+  placeholder: string;
+  supports_auto_stats: boolean;
+  accent_color: string;
+}
+
+export interface LinkedAccountTelemetry {
+  platform: GamingPlatformId;
+  handle: string;
+  game_slug: string;
+  game_name: string;
+  rank_label: string;
+  kd_ratio: number;
+  win_rate_pct: number;
+  matches_played: number;
+  top_stat_label: string;
+  top_stat_value: string;
+  sync_source: 'live_api' | 'verified_profile_sync';
+  synced_at: string;
+}
+
+export interface DiscordScrimChannelInfo {
+  mode: 'discord_bot_live' | 'ready_for_bot_token';
+  channel_id: string | null;
+  channel_name: string;
+  channel_url: string;
+  lobby_code: string;
+  auto_invited_captains: string[];
+}
+
+export type VetoMode = 'official' | 'gaminghub_quick';
+
+export interface VetoStepDef {
+  step: number;
+  action: 'ban' | 'pick';
+  side: 'host' | 'guest';
+}
+
+export interface MapVetoState {
+  mode: VetoMode;
+  kind: 'map_veto' | 'mode_select' | 'no_veto';
+  rule_label: string;
+  available_maps: string[];
+  banned_maps: Array<{ map: string; by_team: string }>;
+  picked_maps: Array<{ map: string; by_team: string }>;
+  sequence: VetoStepDef[];
+  current_step_index: number;
+  next_action: 'ban' | 'pick' | null;
+  next_turn_team: string;
+  is_complete: boolean;
+}
+
+export interface RosterCheckInSlot {
+  slot_number: number;
+  player_handle: string | null;
+  role: string;
+  status: 'confirmed' | 'invited' | 'declined' | 'empty' | 'external_guest';
+  is_captain?: boolean;
+}
+
+export interface ScrimRosterCheckIn {
+  required_players: number;
+  invite_link: string;
+  host_slots: RosterCheckInSlot[];
+  guest_slots: RosterCheckInSlot[];
+  host_confirmed_count: number;
+  guest_confirmed_count: number;
+  is_fully_verified: boolean;
+}
+
+export interface ScrimHubChallenge {
+  id: string;
+  status: 'open' | 'scheduled' | 'pending_confirmation' | 'completed';
+  game_slug: string;
+  game_name: string;
+  region: string;
+  rank_requirement: string;
+  best_of: 1 | 3 | 5;
+  veto_mode: VetoMode;
+  scheduled_time_label: string;
+  host_team_name: string;
+  host_captain_handle: string;
+  host_reliability_pct: number;
+  guest_team_name: string | null;
+  guest_captain_handle: string | null;
+  guest_reliability_pct: number | null;
+  notes: string | null;
+  discord_channel: DiscordScrimChannelInfo | null;
+  map_veto: MapVetoState | null;
+  roster_checkin: ScrimRosterCheckIn | null;
+  result: null | {
+    home_score: number;
+    away_score: number;
+    map_name: string;
+    reported_by: string;
+    source: 'auto_api' | 'ai_scan' | 'manual';
+    verified: boolean;
+  };
+  created_at: string;
+}
+
+export interface LftListing {
+  id: string;
+  kind: 'lft' | 'lfp';
+  game_slug: string;
+  game_name: string;
+  title: string;
+  author_handle: string;
+  role_needed_or_played: string;
+  rank_label: string;
+  region: string;
+  country_code: string;
+  availability: string;
+  reliability_pct: number;
+  linked_platforms: GamingPlatformId[];
+  discord_handle: string;
+  bio: string;
+  created_at: string;
+}
+
+export interface ScannedScoreboardResult {
+  source: 'gemini_vision' | 'smart_fallback';
+  map_name: string;
+  rounds_won: number;
+  rounds_lost: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  adr: number | null;
+  headshot_pct: number | null;
+  confidence_pct: number;
+  summary: string;
+}
+
 export interface ScrimmageMatchRecord {
   id: string;
   game_id: string;
@@ -673,6 +819,123 @@ export const gamingHubApi = {
     apiRequest<void>(`/api/v1/scrimmages/${matchId}`, {
       method: 'DELETE',
       accessToken,
+    }),
+
+  // Scrims Hub (Finder, Scheduled, Discord Bot, Map Veto, AI Scanner, LFT, Linked Accounts)
+  getScrimChallenges: (options?: { gameSlug?: string; status?: string }) => {
+    const qs = new URLSearchParams();
+    if (options?.gameSlug) qs.set('game_slug', options.gameSlug);
+    if (options?.status) qs.set('status', options.status);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ challenges: ScrimHubChallenge[] }>(
+      `/api/v1/scrimmages/hub/challenges${suffix}`,
+    );
+  },
+  createScrimChallenge: (payload: {
+    game_slug: string;
+    game_name: string;
+    region: string;
+    rank_requirement: string;
+    best_of: 1 | 3 | 5;
+    veto_mode?: VetoMode;
+    scheduled_time_label: string;
+    host_team_name: string;
+    host_captain_handle: string;
+    notes?: string;
+  }) =>
+    apiRequest<{ challenge: ScrimHubChallenge }>('/api/v1/scrimmages/hub/challenges', {
+      method: 'POST',
+      body: payload,
+    }),
+  acceptScrimChallenge: (
+    challengeId: string,
+    payload: {
+      guest_team_name: string;
+      guest_captain_handle: string;
+      roster_members?: Array<{ handle: string; role?: string }>;
+    },
+  ) =>
+    apiRequest<{ challenge: ScrimHubChallenge }>(
+      `/api/v1/scrimmages/hub/challenges/${encodeURIComponent(challengeId)}/accept`,
+      { method: 'POST', body: payload },
+    ),
+  applyMapVeto: (
+    challengeId: string,
+    payload: { map_name: string; action?: 'ban' | 'pick'; team_name?: string },
+  ) =>
+    apiRequest<{ challenge: ScrimHubChallenge }>(
+      `/api/v1/scrimmages/hub/challenges/${encodeURIComponent(challengeId)}/veto`,
+      { method: 'POST', body: payload },
+    ),
+  updateRosterCheckIn: (
+    challengeId: string,
+    payload: {
+      side: 'host' | 'guest';
+      slot_number: number;
+      status: 'confirmed' | 'invited' | 'declined' | 'empty' | 'external_guest';
+      player_handle?: string | null;
+    },
+  ) =>
+    apiRequest<{ challenge: ScrimHubChallenge }>(
+      `/api/v1/scrimmages/hub/challenges/${encodeURIComponent(challengeId)}/checkin`,
+      { method: 'POST', body: payload },
+    ),
+  reportScrimResult: (
+    challengeId: string,
+    payload: {
+      home_score: number;
+      away_score: number;
+      map_name?: string;
+      reported_by: string;
+      source: 'auto_api' | 'ai_scan' | 'manual';
+      confirm_opponent?: boolean;
+    },
+  ) =>
+    apiRequest<{ challenge: ScrimHubChallenge }>(
+      `/api/v1/scrimmages/hub/challenges/${encodeURIComponent(challengeId)}/result`,
+      { method: 'POST', body: payload },
+    ),
+  scanScoreboard: (payload: { image_base64: string; mime_type: string; game_slug?: string }) =>
+    apiRequest<{ scan: ScannedScoreboardResult }>('/api/v1/scrimmages/hub/scan-scoreboard', {
+      method: 'POST',
+      body: payload,
+    }),
+  getLftListings: (options?: { gameSlug?: string; kind?: 'lft' | 'lfp' | 'all' }) => {
+    const qs = new URLSearchParams();
+    if (options?.gameSlug) qs.set('game_slug', options.gameSlug);
+    if (options?.kind && options.kind !== 'all') qs.set('kind', options.kind);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{ listings: LftListing[] }>(`/api/v1/scrimmages/hub/lft${suffix}`);
+  },
+  createLftListing: (payload: {
+    kind: 'lft' | 'lfp';
+    game_slug: string;
+    game_name: string;
+    title: string;
+    author_handle: string;
+    role_needed_or_played: string;
+    rank_label: string;
+    region: string;
+    country_code?: string;
+    availability: string;
+    linked_platforms?: GamingPlatformId[];
+    discord_handle: string;
+    bio: string;
+  }) =>
+    apiRequest<{ listing: LftListing }>('/api/v1/scrimmages/hub/lft', {
+      method: 'POST',
+      body: payload,
+    }),
+  getAccountProviders: () =>
+    apiRequest<{ providers: GamingAccountProvider[] }>('/api/v1/scrimmages/hub/accounts/providers'),
+  syncGamingAccount: (payload: {
+    platform: GamingPlatformId;
+    handle: string;
+    game_slug?: string;
+  }) =>
+    apiRequest<{ telemetry: LinkedAccountTelemetry }>('/api/v1/scrimmages/hub/accounts/sync', {
+      method: 'POST',
+      body: payload,
     }),
 
   // AI Coaching Agent

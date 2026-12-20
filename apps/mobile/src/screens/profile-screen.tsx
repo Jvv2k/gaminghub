@@ -25,6 +25,7 @@ import {
   ProBadge,
   SectionHeader,
 } from '@/components/athetiks/ui-primitives';
+import { LinkedAccountsCard } from '@/components/scrims/linked-accounts-card';
 import { DisplayFont, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/providers/auth-provider';
@@ -461,6 +462,9 @@ export function ProfileScreen() {
             />
           </AthetiksCard>
 
+          {/* Linked Gaming Accounts & In-Game Stats */}
+          <LinkedAccountsCard />
+
           {/* App Settings (Always Accessible Even Before Login) */}
           <Text style={[styles.groupTitle, { color: theme.textSecondary }]}>
             {t('profile.appSettings')}
@@ -645,6 +649,9 @@ export function ProfileScreen() {
                   </Text>
                 </View>
               </View>
+
+              {/* Linked Gaming Accounts & In-Game Stats */}
+              <LinkedAccountsCard />
 
               {/* App Settings: Language Selector */}
               <Text style={[styles.groupTitle, { color: theme.textSecondary }]}>

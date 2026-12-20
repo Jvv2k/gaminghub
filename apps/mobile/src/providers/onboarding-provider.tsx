@@ -2,7 +2,11 @@ import * as SecureStore from 'expo-secure-store';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
 
-import type { SettingPresetRecord } from '@/services/api';
+import type {
+  GamingPlatformId,
+  LinkedAccountTelemetry,
+  SettingPresetRecord,
+} from '@/services/api';
 
 const ONBOARDING_STORAGE_KEY = 'gaminghub_onboarding_state_v1';
 
@@ -15,6 +19,13 @@ export interface LocalProfileDraft {
   bannerUri: string | null;
 }
 
+export interface LocalTeamRoster {
+  teamName: string;
+  teamTag: string;
+  gameSlug: string;
+  members: Array<{ handle: string; role: string }>;
+}
+
 export interface OnboardingState {
   completed: boolean;
   welcomeSoundEnabled: boolean;
@@ -23,6 +34,8 @@ export interface OnboardingState {
   followedPlayerIds: string[];
   favoriteMatchIds: string[];
   localSetups: SettingPresetRecord[];
+  linkedAccounts: LinkedAccountTelemetry[];
+  myTeam: LocalTeamRoster;
   profileDraft: LocalProfileDraft;
 }
 
@@ -34,6 +47,16 @@ const DEFAULT_STATE: OnboardingState = {
   followedPlayerIds: [],
   favoriteMatchIds: [],
   localSetups: [],
+  linkedAccounts: [],
+  myTeam: {
+    teamName: 'Tu Equipo',
+    teamTag: 'GHUB',
+    gameSlug: 'valorant',
+    members: [
+      { handle: 'MateoFPS', role: 'Initiator' },
+      { handle: 'SantiGG', role: 'Controller' },
+    ],
+  },
   profileDraft: {
     nickname: '',
     realName: '',
@@ -56,6 +79,9 @@ interface OnboardingContextValue {
   toggleFavoriteMatch: (matchId: string) => Promise<void>;
   addLocalSetup: (setup: SettingPresetRecord) => Promise<void>;
   removeLocalSetup: (setupId: string) => Promise<void>;
+  upsertLinkedAccount: (account: LinkedAccountTelemetry) => Promise<void>;
+  unlinkGamingAccount: (platform: GamingPlatformId) => Promise<void>;
+  updateMyTeam: (team: LocalTeamRoster) => Promise<void>;
 }
 
 const OnboardingContext = createContext<OnboardingContextValue | null>(null);
@@ -170,6 +196,24 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     });
   }
 
+  async function upsertLinkedAccount(account: LinkedAccountTelemetry) {
+    const filtered = (state.linkedAccounts ?? []).filter(
+      (a) => a.platform !== account.platform,
+    );
+    await persist({ ...state, linkedAccounts: [account, ...filtered] });
+  }
+
+  async function unlinkGamingAccount(platform: GamingPlatformId) {
+    await persist({
+      ...state,
+      linkedAccounts: (state.linkedAccounts ?? []).filter((a) => a.platform !== platform),
+    });
+  }
+
+  async function updateMyTeam(team: LocalTeamRoster) {
+    await persist({ ...state, myTeam: team });
+  }
+
   function openOnboarding() {
     setModalVisible(true);
   }
@@ -187,6 +231,9 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       toggleFavoriteMatch,
       addLocalSetup,
       removeLocalSetup,
+      upsertLinkedAccount,
+      unlinkGamingAccount,
+      updateMyTeam,
     }),
     [state, isHydrated, modalVisible],
   );

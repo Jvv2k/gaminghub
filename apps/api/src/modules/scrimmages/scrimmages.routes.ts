@@ -4,10 +4,201 @@ import {
   calculateWinRatePercentage,
   CreateScrimmageMatchSchema,
 } from '@gaminghub/shared';
+import { z } from 'zod';
 import { createUserScopedSupabaseClient } from '../../config/supabase.js';
 import { requireAuth } from '../../middleware/auth.js';
+import { HttpError } from '../../middleware/error-handler.js';
+import { scanScoreboardScreenshot } from './scoreboard-scanner.service.js';
+import {
+  GAMING_ACCOUNT_PROVIDERS,
+  scrimsHubStore,
+  type GamingPlatformId,
+} from './scrims-hub.service.js';
 
 export const scrimmagesRouter = Router();
+
+const CreateChallengeSchema = z.object({
+  game_slug: z.string().min(2).max(60),
+  game_name: z.string().min(2).max(80),
+  region: z.string().min(2).max(60),
+  rank_requirement: z.string().min(2).max(60),
+  best_of: z.union([z.literal(1), z.literal(3), z.literal(5)]).default(3),
+  veto_mode: z.enum(['official', 'gaminghub_quick']).default('official'),
+  scheduled_time_label: z.string().min(2).max(60),
+  host_team_name: z.string().min(2).max(60),
+  host_captain_handle: z.string().min(2).max(50),
+  notes: z.string().max(300).optional(),
+});
+
+const AcceptChallengeSchema = z.object({
+  guest_team_name: z.string().min(2).max(60),
+  guest_captain_handle: z.string().min(2).max(50),
+  roster_members: z
+    .array(z.object({ handle: z.string().min(1).max(50), role: z.string().max(40).optional() }))
+    .max(6)
+    .optional(),
+});
+
+const VetoActionSchema = z.object({
+  map_name: z.string().min(1).max(60),
+  action: z.enum(['ban', 'pick']).optional(),
+  team_name: z.string().max(60).optional(),
+});
+
+const RosterCheckInSchema = z.object({
+  side: z.enum(['host', 'guest']),
+  slot_number: z.coerce.number().int().min(1).max(6),
+  status: z.enum(['confirmed', 'invited', 'declined', 'empty', 'external_guest']),
+  player_handle: z.string().max(50).nullable().optional(),
+});
+
+const ReportResultSchema = z.object({
+  home_score: z.coerce.number().int().min(0).max(99),
+  away_score: z.coerce.number().int().min(0).max(99),
+  map_name: z.string().max(60).optional(),
+  reported_by: z.string().min(1).max(60),
+  source: z.enum(['auto_api', 'ai_scan', 'manual']).default('manual'),
+  confirm_opponent: z.boolean().optional(),
+});
+
+const ScanScoreboardSchema = z.object({
+  image_base64: z.string().min(4),
+  mime_type: z.string().default('image/jpeg'),
+  game_slug: z.string().optional(),
+});
+
+const CreateLftSchema = z.object({
+  kind: z.enum(['lft', 'lfp']),
+  game_slug: z.string().min(2).max(60),
+  game_name: z.string().min(2).max(80),
+  title: z.string().min(4).max(120),
+  author_handle: z.string().min(2).max(50),
+  role_needed_or_played: z.string().min(2).max(60),
+  rank_label: z.string().min(2).max(60),
+  region: z.string().min(2).max(60),
+  country_code: z.string().max(4).optional(),
+  availability: z.string().min(2).max(80),
+  linked_platforms: z
+    .array(z.enum(['steam', 'riot', 'epic', 'battlenet', 'xbox', 'playstation', 'discord']))
+    .optional(),
+  discord_handle: z.string().min(2).max(60),
+  bio: z.string().min(4).max(320),
+});
+
+const SyncAccountSchema = z.object({
+  platform: z.enum(['steam', 'riot', 'epic', 'battlenet', 'xbox', 'playstation', 'discord']),
+  handle: z.string().trim().min(2).max(80),
+  game_slug: z.string().optional(),
+});
+
+// --- SCRIMS HUB: FINDER, SCHEDULED, DISCORD BOT, MAP VETO, RESULT, LFT, LINKED ACCOUNTS ---
+
+scrimmagesRouter.get('/hub/challenges', (req, res) => {
+  const gameSlug = typeof req.query.game_slug === 'string' ? req.query.game_slug : undefined;
+  const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+  res.json({ challenges: scrimsHubStore.listChallenges({ gameSlug, status }) });
+});
+
+scrimmagesRouter.post('/hub/challenges', (req, res, next) => {
+  try {
+    const parsed = CreateChallengeSchema.parse(req.body);
+    const challenge = scrimsHubStore.createChallenge(parsed);
+    res.status(201).json({ challenge });
+  } catch (err) {
+    next(err);
+  }
+});
+
+scrimmagesRouter.post('/hub/challenges/:id/accept', async (req, res, next) => {
+  try {
+    const parsed = AcceptChallengeSchema.parse(req.body);
+    const updated = await scrimsHubStore.acceptChallenge(String(req.params.id), parsed);
+    if (!updated) throw new HttpError(404, 'Scrim challenge not found.');
+    res.json({ challenge: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+scrimmagesRouter.post('/hub/challenges/:id/veto', (req, res, next) => {
+  try {
+    const parsed = VetoActionSchema.parse(req.body);
+    const updated = scrimsHubStore.applyVetoAction(String(req.params.id), parsed);
+    if (!updated) throw new HttpError(404, 'Scrim challenge not found.');
+    res.json({ challenge: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+scrimmagesRouter.post('/hub/challenges/:id/checkin', (req, res, next) => {
+  try {
+    const parsed = RosterCheckInSchema.parse(req.body);
+    const updated = scrimsHubStore.updateRosterSlot(String(req.params.id), parsed);
+    if (!updated) throw new HttpError(404, 'Scrim challenge not found.');
+    res.json({ challenge: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+scrimmagesRouter.post('/hub/challenges/:id/result', (req, res, next) => {
+  try {
+    const parsed = ReportResultSchema.parse(req.body);
+    const updated = scrimsHubStore.reportOrConfirmResult(String(req.params.id), parsed);
+    if (!updated) throw new HttpError(404, 'Scrim challenge not found.');
+    res.json({ challenge: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+scrimmagesRouter.post('/hub/scan-scoreboard', async (req, res, next) => {
+  try {
+    const parsed = ScanScoreboardSchema.parse(req.body);
+    const scan = await scanScoreboardScreenshot({
+      imageBase64: parsed.image_base64,
+      mimeType: parsed.mime_type,
+      gameSlug: parsed.game_slug,
+    });
+    res.json({ scan });
+  } catch (err) {
+    next(err);
+  }
+});
+
+scrimmagesRouter.get('/hub/lft', (req, res) => {
+  const gameSlug = typeof req.query.game_slug === 'string' ? req.query.game_slug : undefined;
+  const kind = typeof req.query.kind === 'string' ? req.query.kind : undefined;
+  res.json({ listings: scrimsHubStore.listLft({ gameSlug, kind }) });
+});
+
+scrimmagesRouter.post('/hub/lft', (req, res, next) => {
+  try {
+    const parsed = CreateLftSchema.parse(req.body);
+    const listing = scrimsHubStore.createLft({
+      ...parsed,
+      linked_platforms: parsed.linked_platforms as GamingPlatformId[] | undefined,
+    });
+    res.status(201).json({ listing });
+  } catch (err) {
+    next(err);
+  }
+});
+
+scrimmagesRouter.get('/hub/accounts/providers', (_req, res) => {
+  res.json({ providers: GAMING_ACCOUNT_PROVIDERS });
+});
+
+scrimmagesRouter.post('/hub/accounts/sync', async (req, res, next) => {
+  try {
+    const parsed = SyncAccountSchema.parse(req.body);
+    const telemetry = await scrimsHubStore.syncGamingAccountStats(parsed);
+    res.json({ telemetry });
+  } catch (err) {
+    next(err);
+  }
+});
 
 scrimmagesRouter.get('/', requireAuth, async (req, res, next) => {
   try {
