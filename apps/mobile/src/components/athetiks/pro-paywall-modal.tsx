@@ -1,9 +1,15 @@
 import * as WebBrowser from 'expo-web-browser';
+import { useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { DisplayFont, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { API_BASE_URL } from '@/services/api';
+import {
+  GAMINGHUB_PRO_PRICE_LABEL,
+  purchaseGamingHubPro,
+  restoreGamingHubPurchases,
+} from '@/services/billing';
 import { ActionPill, HairlineDivider, ProBadge } from './ui-primitives';
 
 interface ProPaywallModalProps {
@@ -40,19 +46,34 @@ export function ProPaywallModal({
 }: ProPaywallModalProps) {
   const theme = useTheme();
   const storeName = Platform.OS === 'ios' ? 'Apple App Store' : 'Google Play';
+  const [isBillingBusy, setIsBillingBusy] = useState(false);
 
-  function handleStoreSubscribe() {
-    Alert.alert(
-      'GamingHub Pro · $40 MXN / mes',
-      `Las suscripciones se procesan de forma segura a través de ${storeName} (acepta tarjeta de crédito/débito y PayPal vinculados a tu cuenta de tienda).`,
-    );
+  async function handleStoreSubscribe() {
+    setIsBillingBusy(true);
+    try {
+      const result = await purchaseGamingHubPro();
+      if (result.status !== 'cancelled') {
+        Alert.alert(`GamingHub Pro · ${GAMINGHUB_PRO_PRICE_LABEL} / mes`, result.message);
+      }
+      if (result.isProActive && !isProActive) {
+        onToggleSandboxPro();
+      }
+    } finally {
+      setIsBillingBusy(false);
+    }
   }
 
-  function handleRestorePurchases() {
-    Alert.alert(
-      'Restaurar compras',
-      `Verificando suscripciones previas asociadas a tu cuenta de ${storeName}.`,
-    );
+  async function handleRestorePurchases() {
+    setIsBillingBusy(true);
+    try {
+      const result = await restoreGamingHubPurchases();
+      Alert.alert('Restaurar compras', result.message);
+      if (result.isProActive && !isProActive) {
+        onToggleSandboxPro();
+      }
+    } finally {
+      setIsBillingBusy(false);
+    }
   }
 
   return (
@@ -98,12 +119,14 @@ export function ProPaywallModal({
             {!IS_DEV_MODE ? (
               <ActionPill
                 label={
-                  isProActive
-                    ? 'GamingHub Pro activo'
-                    : 'Suscribirme · $40 MXN / mes'
+                  isBillingBusy
+                    ? 'Conectando con la tienda...'
+                    : isProActive
+                      ? 'GamingHub Pro activo'
+                      : `Suscribirme · ${GAMINGHUB_PRO_PRICE_LABEL} / mes`
                 }
                 variant="pro"
-                disabled={isProActive}
+                disabled={isProActive || isBillingBusy}
                 onPress={handleStoreSubscribe}
               />
             ) : (
@@ -113,17 +136,18 @@ export function ProPaywallModal({
                     ? 'Actualizando...'
                     : isProActive
                       ? 'Desactivar Pro (Dev Sandbox)'
-                      : 'Activar Pro · $40 MXN/mes (Dev Sandbox)'
+                      : `Activar Pro · ${GAMINGHUB_PRO_PRICE_LABEL}/mes (Dev Sandbox)`
                 }
                 variant={isProActive ? 'danger' : 'pro'}
-                disabled={isToggling}
+                disabled={isToggling || isBillingBusy}
                 onPress={onToggleSandboxPro}
               />
             )}
 
             <ActionPill
-              label="Restaurar compras"
+              label={isBillingBusy ? 'Verificando...' : 'Restaurar compras'}
               variant="secondary"
+              disabled={isBillingBusy}
               onPress={handleRestorePurchases}
             />
 

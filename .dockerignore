@@ -1,0 +1,14 @@
+.git
+.github
+.vscode
+node_modules
+**/node_modules
+**/dist
+**/.expo
+apps/mobile
+packages/database
+.env
+**/.env
+**/.env.local
+**/*.log
+*.tsbuildinfo
