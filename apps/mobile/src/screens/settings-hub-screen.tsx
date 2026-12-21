@@ -73,6 +73,7 @@ export function SettingsHubScreen() {
   const { accessToken, user } = useAuth();
   const {
     state: onboardingState,
+    isDeveloper,
     addLocalSetup,
     removeLocalSetup,
   } = useOnboarding();
@@ -162,7 +163,7 @@ export function SettingsHubScreen() {
     return accessToken ? cloud : local;
   }, [accessToken, myPresetsQuery.data?.presets, onboardingState.localSetups]);
 
-  const isProMember = Boolean(myPresetsQuery.data?.quota?.is_pro);
+  const isProMember = Boolean(myPresetsQuery.data?.quota?.is_pro) || isDeveloper;
   const usedSetupCount = accessToken
     ? (myPresetsQuery.data?.quota?.used ?? myOwnedSetups.length)
     : myOwnedSetups.length;

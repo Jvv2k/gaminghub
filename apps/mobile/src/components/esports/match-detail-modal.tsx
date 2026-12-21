@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
-import * as WebBrowser from 'expo-web-browser';
+import { openExternalStreamOrApp } from '@/services/stream-links';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -391,7 +391,7 @@ export function MatchDetailModal({
                   {detail.where_to_watch.map((link) => (
                     <Pressable
                       key={link.url}
-                      onPress={() => WebBrowser.openBrowserAsync(link.url)}
+                      onPress={() => openExternalStreamOrApp(link.url)}
                       style={{
                         paddingHorizontal: 14,
                         paddingVertical: 10,
@@ -987,7 +987,7 @@ function PreviewAndH2HSection({
             return (
               <Pressable
                 key={link.url}
-                onPress={() => WebBrowser.openBrowserAsync(link.url)}
+                onPress={() => openExternalStreamOrApp(link.url)}
                 style={[
                   styles.watchRow,
                   { backgroundColor: theme.backgroundElevated, borderColor: theme.border },

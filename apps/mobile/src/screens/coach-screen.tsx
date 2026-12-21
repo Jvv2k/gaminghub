@@ -73,6 +73,7 @@ export function CoachScreen() {
   const { accessToken, user } = useAuth();
   const {
     state: onboardingState,
+    isDeveloper,
     recordCoachMinutes,
     incrementDailyCoachChat,
     updateCoachSettings,
@@ -114,7 +115,7 @@ export function CoachScreen() {
     enabled: Boolean(accessToken),
   });
 
-  const isProMember = Boolean(profileQuery.data?.entitlements.has_active_pro_membership);
+  const isProMember = Boolean(profileQuery.data?.entitlements.has_active_pro_membership) || isDeveloper;
   const favSlugs = onboardingState.favoriteGameSlugs;
 
   const sortedGames = useMemo(() => {

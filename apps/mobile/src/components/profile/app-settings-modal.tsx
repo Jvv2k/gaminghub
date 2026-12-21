@@ -1,8 +1,10 @@
+import { useQuery } from '@tanstack/react-query';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Haptics from 'expo-haptics';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Modal,
   Platform,
@@ -32,7 +34,8 @@ import {
   useOnboarding,
   type ProfileStatusBadge,
 } from '@/providers/onboarding-provider';
-import { API_BASE_URL, type GameSummary } from '@/services/api';
+import { API_BASE_URL, gamingHubApi, type GameSummary } from '@/services/api';
+import { openExternalStreamOrApp } from '@/services/stream-links';
 
 const COUNTRY_OPTIONS = [
   { code: 'MX', flag: '🇲🇽' },
@@ -45,12 +48,21 @@ const COUNTRY_OPTIONS = [
   { code: 'PE', flag: '🇵🇪' },
 ];
 
+const SOCIAL_CONFIGS = [
+  { key: 'x' as const, label: 'X / Twitter', placeholder: 'Jvv2k', authUrl: 'https://x.com/home' },
+  { key: 'instagram' as const, label: 'Instagram', placeholder: 'jvv.gg', authUrl: 'https://instagram.com' },
+  { key: 'discord' as const, label: 'Discord', placeholder: '@jvv', authUrl: 'https://discord.com/app' },
+  { key: 'twitch' as const, label: 'Twitch', placeholder: 'tu_canal', authUrl: 'https://twitch.tv' },
+  { key: 'youtube' as const, label: 'YouTube', placeholder: 'tu_canal', authUrl: 'https://youtube.com' },
+];
+
 export function AppSettingsModal({
   visible,
   games,
   isPro,
   onClose,
   onOpenPaywall,
+  onOpenWidgets,
   onDeleteAccount,
   deletingAccount,
 }: {
@@ -59,6 +71,7 @@ export function AppSettingsModal({
   isPro: boolean;
   onClose: () => void;
   onOpenPaywall: () => void;
+  onOpenWidgets: () => void;
   onDeleteAccount: () => void;
   deletingAccount: boolean;
 }) {
@@ -74,63 +87,185 @@ export function AppSettingsModal({
   } = useAuth();
   const {
     state: onboardingState,
+    isDeveloper,
     updateProfileDraft,
+    updateMyTeam,
+    toggleAccountVisibility,
     setWelcomeSoundEnabled,
     openOnboarding,
     unblockUser,
   } = useOnboarding();
 
   const draft = onboardingState.profileDraft;
+  const visibilityMap = onboardingState.accountVisibility ?? {};
 
   const [nickname, setNickname] = useState(draft.nickname);
   const [realName, setRealName] = useState(draft.realName);
   const [countryCode, setCountryCode] = useState(draft.countryCode || 'MX');
-  const [primaryGameSlug, setPrimaryGameSlug] = useState(draft.primaryGameSlug || 'valorant');
-  const [badge, setBadge] = useState<ProfileStatusBadge>(draft.profileBadge || 'developer');
+  const [primaryGameSlug, setPrimaryGameSlug] = useState(draft.primaryGameSlug || 'overwatch-2');
+  const [selectedBadges, setSelectedBadges] = useState<ProfileStatusBadge[]>(() => {
+    const arr: ProfileStatusBadge[] = [draft.profileBadge || 'developer'];
+    if (draft.secondaryBadge && draft.secondaryBadge !== draft.profileBadge) {
+      arr.push(draft.secondaryBadge);
+    }
+    return arr;
+  });
   const [bio, setBio] = useState(draft.bio || '');
-  const [xHandle, setXHandle] = useState(draft.socials?.x || '');
-  const [igHandle, setIgHandle] = useState(draft.socials?.instagram || '');
-  const [discordHandle, setDiscordHandle] = useState(draft.socials?.discord || '');
-  const [twitchHandle, setTwitchHandle] = useState(draft.socials?.twitch || '');
+  const [socials, setSocials] = useState({
+    x: draft.socials?.x || '',
+    instagram: draft.socials?.instagram || '',
+    discord: draft.socials?.discord || '',
+    twitch: draft.socials?.twitch || '',
+    youtube: draft.socials?.youtube || '',
+  });
 
-  // Auth inline state (for guest users)
+  // Team search (OWWC Mexico + Liquipedia live search)
+  const [teamQuery, setTeamQuery] = useState('');
+  const [teamResults, setTeamResults] = useState<
+    Array<{ name: string; tag: string; source: string }>
+  >([]);
+  const [searchingTeams, setSearchingTeams] = useState(false);
+
+  // Beta bug / idea reporter
+  const [feedbackCat, setFeedbackCat] = useState<'bug' | 'idea'>('bug');
+  const [feedbackMsg, setFeedbackMsg] = useState('');
+  const [sendingFeedback, setSendingFeedback] = useState(false);
+
+  // Auth inline state
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
+
+  const adminQuery = useQuery({
+    queryKey: ['dev-admin-overview'],
+    queryFn: gamingHubApi.getAdminOverview,
+    enabled: visible && isDeveloper,
+  });
 
   useEffect(() => {
     if (visible) {
       setNickname(draft.nickname || 'Jvv');
       setRealName(draft.realName || 'Javier Rodríguez');
       setCountryCode(draft.countryCode || 'MX');
-      setPrimaryGameSlug(draft.primaryGameSlug || 'valorant');
-      setBadge(draft.profileBadge || 'developer');
+      setPrimaryGameSlug(draft.primaryGameSlug || 'overwatch-2');
+      const arr: ProfileStatusBadge[] = [draft.profileBadge || 'developer'];
+      if (draft.secondaryBadge && draft.secondaryBadge !== draft.profileBadge) {
+        arr.push(draft.secondaryBadge);
+      }
+      setSelectedBadges(arr);
       setBio(draft.bio || '');
-      setXHandle(draft.socials?.x || '');
-      setIgHandle(draft.socials?.instagram || '');
-      setDiscordHandle(draft.socials?.discord || '');
-      setTwitchHandle(draft.socials?.twitch || '');
+      setSocials({
+        x: draft.socials?.x || '',
+        instagram: draft.socials?.instagram || '',
+        discord: draft.socials?.discord || '',
+        twitch: draft.socials?.twitch || '',
+        youtube: draft.socials?.youtube || '',
+      });
     }
   }, [visible]);
 
+  function handleToggleBadge(key: ProfileStatusBadge) {
+    setSelectedBadges((prev) => {
+      if (prev.includes(key)) {
+        if (prev.length === 1) return prev;
+        return prev.filter((b) => b !== key);
+      }
+      if (prev.length >= 2) {
+        return [prev[0]!, key];
+      }
+      return [...prev, key];
+    });
+    Haptics.selectionAsync().catch(() => {});
+  }
+
+  async function handleSearchTeams() {
+    if (teamQuery.trim().length < 2) return;
+    try {
+      setSearchingTeams(true);
+      const res = await gamingHubApi.searchEsportsCatalog(teamQuery.trim(), 'team');
+      const merged = [
+        ...res.teams.map((tItem) => ({
+          name: tItem.full_name,
+          tag: tItem.short_tag,
+          source: 'Catálogo GamingHub',
+        })),
+        ...res.external_results.map((ext) => ({
+          name: ext.name,
+          tag: ext.short_tag,
+          source: 'Liquipedia',
+        })),
+      ];
+      setTeamResults(merged);
+    } catch {
+      setTeamResults([]);
+    } finally {
+      setSearchingTeams(false);
+    }
+  }
+
+  async function handleSelectTeam(name: string, tag: string) {
+    await updateMyTeam({
+      ...onboardingState.myTeam,
+      teamName: name,
+      teamTag: tag.slice(0, 8).toUpperCase(),
+    });
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    Alert.alert('Equipo actualizado', `Ahora apareces con [${tag}] ${name} en tu tarjeta.`);
+  }
+
   async function handleSaveProfile() {
+    const primary = selectedBadges[0] ?? 'competitive';
+    const secondary = selectedBadges[1] ?? null;
     await updateProfileDraft({
       nickname: nickname.trim() || 'Jvv',
       realName: realName.trim(),
       countryCode,
       primaryGameSlug,
-      profileBadge: badge,
+      profileBadge: primary,
+      secondaryBadge: secondary,
       bio: bio.trim(),
       socials: {
-        x: xHandle.trim().replace(/^@/, ''),
-        instagram: igHandle.trim().replace(/^@/, ''),
-        discord: discordHandle.trim(),
-        twitch: twitchHandle.trim().replace(/^@/, ''),
+        x: socials.x.trim().replace(/^@/, ''),
+        instagram: socials.instagram.trim().replace(/^@/, ''),
+        discord: socials.discord.trim(),
+        twitch: socials.twitch.trim().replace(/^@/, ''),
+        youtube: socials.youtube.trim().replace(/^@/, ''),
       },
     });
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     onClose();
+  }
+
+  async function handleSendBetaFeedback() {
+    if (feedbackMsg.trim().length < 4) return;
+    try {
+      setSendingFeedback(true);
+      const res = await gamingHubApi.submitBetaFeedback({
+        gamertag: nickname || 'BetaTester',
+        category: feedbackCat,
+        screen_name: 'settings',
+        message: feedbackMsg.trim(),
+      });
+      setFeedbackMsg('');
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      Alert.alert('Reporte Beta enviado', res.message);
+      if (isDeveloper) adminQuery.refetch();
+    } catch (err) {
+      Alert.alert('Error', err instanceof Error ? err.message : 'No se pudo enviar');
+    } finally {
+      setSendingFeedback(false);
+    }
+  }
+
+  async function handleReviewClaim(claimId: string, status: 'verified' | 'rejected') {
+    try {
+      await gamingHubApi.reviewProClaim(claimId, status);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      adminQuery.refetch();
+    } catch (err) {
+      Alert.alert('Admin', err instanceof Error ? err.message : 'Error');
+    }
   }
 
   async function handleEmailAuth() {
@@ -163,10 +298,12 @@ export function AppSettingsModal({
   ];
 
   const badgeOptions: Array<{ key: ProfileStatusBadge; label: string }> = [
-    { key: 'developer', label: `⚡ ${t('profile.badgeDeveloper')}` },
-    { key: 'pro_player', label: `✓ ${t('profile.badgeProPlayer')}` },
-    { key: 'pro_member', label: `★ ${t('profile.badgeProMember')}` },
-    { key: 'competitive', label: t('profile.badgeCompetitive') },
+    { key: 'developer', label: 'Desarrollador' },
+    { key: 'pro_player', label: 'Pro Player' },
+    { key: 'partner', label: 'Partner' },
+    { key: 'streamer', label: 'Streamer' },
+    { key: 'pro_member', label: 'Pro' },
+    { key: 'competitive', label: 'Competitivo' },
   ];
 
   return (
@@ -176,7 +313,6 @@ export function AppSettingsModal({
       presentationStyle="fullScreen"
       onRequestClose={onClose}>
       <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
-        {/* Top Bar */}
         <View style={[styles.topBar, { borderBottomColor: theme.separator }]}>
           <Pressable
             onPress={onClose}
@@ -202,7 +338,7 @@ export function AppSettingsModal({
         </View>
 
         <ScrollView contentContainerStyle={styles.scrollContent}>
-          {/* 1. EDIT PLAYER PROFILE */}
+          {/* 1. EDIT PLAYER PROFILE + DUAL BADGES (#14) */}
           <AthetiksCard style={styles.sectionCard}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>
               {t('profile.editProfileSection')}
@@ -225,14 +361,16 @@ export function AppSettingsModal({
               />
             </View>
 
-            {/* Badge Selector */}
+            <Text style={[styles.subSectionLabel, { color: theme.textSecondary }]}>
+              Etiquetas visibles (elige hasta 2 — incluye Streamer y Partner)
+            </Text>
             <View style={styles.wrapRow}>
               {badgeOptions.map((opt) => {
-                const active = badge === opt.key;
+                const active = selectedBadges.includes(opt.key);
                 return (
                   <Pressable
                     key={opt.key}
-                    onPress={() => setBadge(opt.key)}
+                    onPress={() => handleToggleBadge(opt.key)}
                     style={[
                       styles.pill,
                       {
@@ -279,9 +417,12 @@ export function AppSettingsModal({
               })}
             </ScrollView>
 
-            {/* Main Competitive Game */}
+            {/* Primary Competitive Game */}
+            <Text style={[styles.subSectionLabel, { color: theme.textSecondary }]}>
+              Juego principal (define tus stats K/D y Winrate)
+            </Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-              {games.slice(0, 10).map((g) => {
+              {games.slice(0, 14).map((g) => {
                 const active = primaryGameSlug === g.slug;
                 return (
                   <Pressable
@@ -306,64 +447,154 @@ export function AppSettingsModal({
               })}
             </ScrollView>
 
-            {/* Social Handles */}
-            <View style={styles.twoCol}>
-              <TextInput
-                value={xHandle}
-                onChangeText={setXHandle}
-                autoCapitalize="none"
-                placeholder="X / Twitter (ej. Jvv2k)"
-                placeholderTextColor={theme.textMuted}
-                style={[styles.input, { flex: 1, backgroundColor: theme.backgroundElevated, borderColor: theme.border, color: theme.text }]}
-              />
-              <TextInput
-                value={igHandle}
-                onChangeText={setIgHandle}
-                autoCapitalize="none"
-                placeholder="Instagram"
-                placeholderTextColor={theme.textMuted}
-                style={[styles.input, { flex: 1, backgroundColor: theme.backgroundElevated, borderColor: theme.border, color: theme.text }]}
-              />
-            </View>
-            <View style={styles.twoCol}>
-              <TextInput
-                value={discordHandle}
-                onChangeText={setDiscordHandle}
-                autoCapitalize="none"
-                placeholder="Discord (@usuario)"
-                placeholderTextColor={theme.textMuted}
-                style={[styles.input, { flex: 1, backgroundColor: theme.backgroundElevated, borderColor: theme.border, color: theme.text }]}
-              />
-              <TextInput
-                value={twitchHandle}
-                onChangeText={setTwitchHandle}
-                autoCapitalize="none"
-                placeholder="Twitch"
-                placeholderTextColor={theme.textMuted}
-                style={[styles.input, { flex: 1, backgroundColor: theme.backgroundElevated, borderColor: theme.border, color: theme.text }]}
-              />
-            </View>
-
             <TextInput
               value={bio}
               onChangeText={setBio}
               multiline
               placeholder={t('profile.bio')}
               placeholderTextColor={theme.textMuted}
-              style={[styles.input, { minHeight: 66, backgroundColor: theme.backgroundElevated, borderColor: theme.border, color: theme.text }]}
+              style={[styles.input, { minHeight: 62, backgroundColor: theme.backgroundElevated, borderColor: theme.border, color: theme.text }]}
             />
 
             <ActionPill label={t('profile.saveChanges')} onPress={handleSaveProfile} />
           </AthetiksCard>
 
-          {/* 2. LINKED GAMING ACCOUNTS */}
+          {/* 1.5 TEAM SELECTOR WITH OWWC MEXICO + LIVE LIQUIPEDIA SEARCH (#7/#8) */}
+          <AthetiksCard style={styles.sectionCard}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>
+              Mi Equipo Esports ({onboardingState.myTeam?.teamName})
+            </Text>
+            <Text style={[styles.rowSub, { color: theme.textSecondary }]}>
+              Busca cualquier equipo en nuestro catálogo o directo en Liquipedia (ej. OWWC Mexico, KRÜ, Six Karma).
+            </Text>
+
+            <View style={styles.wrapRow}>
+              {[
+                { name: 'OWWC Mexico', tag: 'OWWC MX' },
+                { name: 'Sentinels', tag: 'SEN' },
+                { name: 'KRÜ Esports', tag: 'KRU' },
+                { name: 'Estral Esports', tag: 'EST' },
+              ].map((quick) => (
+                <Pressable
+                  key={quick.tag}
+                  onPress={() => handleSelectTeam(quick.name, quick.tag)}
+                  style={[
+                    styles.pill,
+                    {
+                      backgroundColor:
+                        onboardingState.myTeam?.teamName === quick.name
+                          ? theme.accentSoft
+                          : theme.backgroundElevated,
+                      borderColor:
+                        onboardingState.myTeam?.teamName === quick.name
+                          ? theme.accent
+                          : theme.border,
+                    },
+                  ]}>
+                  <Text style={[styles.pillText, { color: theme.text }]}>{quick.name}</Text>
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={styles.twoCol}>
+              <TextInput
+                value={teamQuery}
+                onChangeText={setTeamQuery}
+                placeholder="Buscar equipo en Liquipedia..."
+                placeholderTextColor={theme.textMuted}
+                onSubmitEditing={handleSearchTeams}
+                style={[styles.input, { flex: 1, backgroundColor: theme.backgroundElevated, borderColor: theme.border, color: theme.text }]}
+              />
+              <ActionPill
+                label={searchingTeams ? '...' : 'Buscar'}
+                variant="secondary"
+                onPress={handleSearchTeams}
+              />
+            </View>
+
+            {teamResults.map((item) => (
+              <Pressable
+                key={`${item.name}-${item.tag}`}
+                onPress={() => handleSelectTeam(item.name, item.tag)}
+                style={[styles.settingsRow, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.separator }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.rowLabel, { color: theme.text }]}>{item.name}</Text>
+                  <Text style={[styles.rowSub, { color: theme.textMuted }]}>
+                    [{item.tag}] · {item.source}
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: theme.accentBright }}>
+                  Elegir
+                </Text>
+              </Pressable>
+            ))}
+          </AthetiksCard>
+
+          {/* 2. SOCIAL NETWORKS WITH DIRECT LINK + VISIBILITY SWITCHES (#10, #13) */}
+          <AthetiksCard style={styles.sectionCard}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>
+              Redes Sociales y Visibilidad en Perfil
+            </Text>
+            {SOCIAL_CONFIGS.map((sc) => {
+              const visKey = `social:${sc.key}`;
+              const isVisible = visibilityMap[visKey] !== false;
+              return (
+                <View key={sc.key} style={styles.socialEditRow}>
+                  <View style={styles.rowBetween}>
+                    <Text style={[styles.rowLabel, { color: theme.text }]}>{sc.label}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <Pressable onPress={() => openExternalStreamOrApp(sc.authUrl)}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: theme.accentBright }}>
+                          Abrir app
+                        </Text>
+                      </Pressable>
+                      <Switch
+                        value={isVisible}
+                        onValueChange={() => toggleAccountVisibility(visKey)}
+                        trackColor={{ false: theme.border, true: theme.accent }}
+                      />
+                    </View>
+                  </View>
+                  <TextInput
+                    value={socials[sc.key]}
+                    onChangeText={(val) => setSocials((prev) => ({ ...prev, [sc.key]: val }))}
+                    autoCapitalize="none"
+                    placeholder={sc.placeholder}
+                    placeholderTextColor={theme.textMuted}
+                    style={[styles.input, { backgroundColor: theme.backgroundElevated, borderColor: theme.border, color: theme.text }]}
+                  />
+                </View>
+              );
+            })}
+            <ActionPill label="Guardar redes" variant="secondary" onPress={handleSaveProfile} />
+          </AthetiksCard>
+
+          {/* 3. LINKED GAMING ACCOUNTS (with official link + logo visibility switch) */}
           <LinkedAccountsCard compact />
 
-          {/* 3. APP PREFERENCES (Language, Stadium Audio, Reopen Onboarding) */}
+          {/* 4. APP PREFERENCES + WIDGETS/NOTIFICATIONS (#9 moved here from Profile) */}
           <AthetiksCard style={styles.sectionCard}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>
               {t('profile.appSettings')}
             </Text>
+
+            <Pressable onPress={onOpenWidgets} style={styles.settingsRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.rowLabel, { color: theme.text }]}>
+                  Alertas de partidos y Widgets
+                </Text>
+                <Text style={[styles.rowSub, { color: theme.textMuted }]}>
+                  Anti-Spoiler, alertas 15m antes y vista previa de widget
+                </Text>
+              </View>
+              <AppIcon
+                name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+                size={14}
+                color={theme.textMuted}
+              />
+            </Pressable>
+
+            <HairlineDivider />
 
             <View style={styles.rowBetween}>
               <View style={{ flex: 1 }}>
@@ -438,28 +669,135 @@ export function AppSettingsModal({
             </Pressable>
           </AthetiksCard>
 
-          {/* 4. GAMINGHUB PRO */}
+          {/* 5. GAMINGHUB PRO / DEVELOPER ALL-ACCESS (#6) */}
           <AthetiksCard highlighted style={styles.sectionCard}>
             <View style={styles.rowBetween}>
               <Text style={[styles.sectionTitle, { color: theme.text }]}>
-                {t('profile.proBannerTitle')}
+                {isDeveloper ? 'Acceso Total Desarrollador' : t('profile.proBannerTitle')}
               </Text>
-              <ProBadge label={isPro ? 'PRO ACTIVO' : 'PRO'} />
+              <ProBadge label={isDeveloper ? 'DEV PRO' : isPro ? 'PRO ACTIVO' : 'PRO'} />
             </View>
             <Text style={[styles.rowSub, { color: theme.textSecondary }]}>
-              {t('profile.proBannerSubtitle')}
+              {isDeveloper
+                ? 'Todos los beneficios Pro activos de por vida: setups ilimitados, Coach IA ilimitado y foto de perfil + banner en GIF animado.'
+                : t('profile.proBannerSubtitle')}
             </Text>
+            {!isDeveloper ? (
+              <ActionPill
+                label={t('profile.managePro')}
+                variant="pro"
+                onPress={() => {
+                  onClose();
+                  onOpenPaywall();
+                }}
+              />
+            ) : null}
+          </AthetiksCard>
+
+          {/* 5.2 SECRET DEVELOPER ADMIN PANEL (#15 Idea #1) */}
+          {isDeveloper ? (
+            <AthetiksCard style={styles.sectionCard}>
+              <View style={styles.rowBetween}>
+                <Text style={[styles.sectionTitle, { color: theme.accentBright }]}>
+                  Panel Admin Desarrollador
+                </Text>
+                <Pressable onPress={() => adminQuery.refetch()}>
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary }}>
+                    Actualizar
+                  </Text>
+                </Pressable>
+              </View>
+              {adminQuery.isLoading ? (
+                <ActivityIndicator color={theme.accent} />
+              ) : (
+                <>
+                  <Text style={[styles.rowLabel, { color: theme.text }]}>
+                    Beta Testers registrados: {adminQuery.data?.total_beta_testers ?? 0} /{' '}
+                    {adminQuery.data?.founder_cap ?? 14}
+                  </Text>
+                  <Text style={[styles.rowSub, { color: theme.textSecondary }]}>
+                    Solicitudes Pro Player ({adminQuery.data?.pending_pro_claims.length ?? 0}) ·
+                    Reportes Beta ({adminQuery.data?.recent_feedback.length ?? 0})
+                  </Text>
+                  {(adminQuery.data?.pending_pro_claims ?? []).slice(0, 5).map((c) => (
+                    <View
+                      key={c.id}
+                      style={[
+                        styles.adminItemBox,
+                        { backgroundColor: theme.backgroundElevated, borderColor: theme.border },
+                      ]}>
+                      <Text style={{ color: theme.text, fontWeight: '700', fontSize: 13 }}>
+                        {c.target_player_handle} · {c.status.toUpperCase()}
+                      </Text>
+                      <Text style={{ color: theme.textMuted, fontSize: 11 }}>
+                        Código {c.verification_code} · {c.proof_url}
+                      </Text>
+                      {c.status === 'pending' ? (
+                        <View style={styles.twoCol}>
+                          <ActionPill
+                            label="Aprobar"
+                            onPress={() => handleReviewClaim(c.id, 'verified')}
+                          />
+                          <ActionPill
+                            label="Rechazar"
+                            variant="danger"
+                            onPress={() => handleReviewClaim(c.id, 'rejected')}
+                          />
+                        </View>
+                      ) : null}
+                    </View>
+                  ))}
+                </>
+              )}
+            </AthetiksCard>
+          ) : null}
+
+          {/* 5.4 1-TAP BETA BUG & IDEA REPORTER (#15 Idea #4) */}
+          <AthetiksCard style={styles.sectionCard}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>
+              Reportar bug o idea (Beta Cerrada)
+            </Text>
+            <View style={styles.twoCol}>
+              <Pressable
+                onPress={() => setFeedbackCat('bug')}
+                style={[
+                  styles.langBtn,
+                  {
+                    backgroundColor: feedbackCat === 'bug' ? theme.accentSoft : theme.backgroundElevated,
+                    borderColor: feedbackCat === 'bug' ? theme.accent : theme.border,
+                  },
+                ]}>
+                <Text style={[styles.pillText, { color: theme.text }]}>Reportar Bug</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setFeedbackCat('idea')}
+                style={[
+                  styles.langBtn,
+                  {
+                    backgroundColor: feedbackCat === 'idea' ? theme.accentSoft : theme.backgroundElevated,
+                    borderColor: feedbackCat === 'idea' ? theme.accent : theme.border,
+                  },
+                ]}>
+                <Text style={[styles.pillText, { color: theme.text }]}>Sugerir Idea</Text>
+              </Pressable>
+            </View>
+            <TextInput
+              value={feedbackMsg}
+              onChangeText={setFeedbackMsg}
+              multiline
+              placeholder="Cuéntanos qué pantalla falló o qué mejorarías..."
+              placeholderTextColor={theme.textMuted}
+              style={[styles.input, { minHeight: 62, backgroundColor: theme.backgroundElevated, borderColor: theme.border, color: theme.text }]}
+            />
             <ActionPill
-              label={t('profile.managePro')}
-              variant="pro"
-              onPress={() => {
-                onClose();
-                onOpenPaywall();
-              }}
+              label={sendingFeedback ? 'Enviando...' : 'Enviar reporte Beta'}
+              variant="secondary"
+              disabled={sendingFeedback || feedbackMsg.trim().length < 4}
+              onPress={handleSendBetaFeedback}
             />
           </AthetiksCard>
 
-          {/* 5. CLOUD ACCOUNT AUTH (if Guest) */}
+          {/* 5.5 CLOUD ACCOUNT AUTH (if Guest) */}
           {!user ? (
             <AthetiksCard style={styles.sectionCard}>
               <Text style={[styles.sectionTitle, { color: theme.text }]}>
@@ -536,7 +874,7 @@ export function AppSettingsModal({
             </AthetiksCard>
           ) : null}
 
-          {/* 5.5 BLOCKED USERS MANAGEMENT (Apple Guideline 1.2 UGC) */}
+          {/* 5.6 BLOCKED USERS MANAGEMENT */}
           {(onboardingState.blockedUsers ?? []).length > 0 ? (
             <AthetiksCard style={styles.sectionCard}>
               <Text style={[styles.sectionTitle, { color: theme.text }]}>
@@ -582,30 +920,39 @@ export function AppSettingsModal({
                 color={theme.textMuted}
               />
             </Pressable>
-            {user ? (
-              <>
-                <HairlineDivider />
-                <Pressable onPress={() => signOut()} style={styles.settingsRow}>
-                  <Text style={[styles.rowLabel, { color: theme.textSecondary }]}>
-                    {t('profile.signOut')}
-                  </Text>
-                </Pressable>
-                <HairlineDivider />
-                <Pressable
-                  disabled={deletingAccount}
-                  onPress={onDeleteAccount}
-                  style={styles.settingsRow}>
-                  <Text style={[styles.rowLabel, { color: theme.live }]}>
-                    {deletingAccount ? t('profile.deletingAccount') : t('profile.deleteAccount')}
-                  </Text>
-                </Pressable>
-              </>
-            ) : null}
+            <HairlineDivider />
+            <Pressable
+              onPress={() => WebBrowser.openBrowserAsync(`${API_BASE_URL}/legal/account-deletion`)}
+              style={styles.settingsRow}>
+              <Text style={[styles.rowLabel, { color: theme.text }]}>
+                Eliminar cuenta
+              </Text>
+              <AppIcon
+                name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+                size={14}
+                color={theme.textMuted}
+              />
+            </Pressable>
           </AthetiksCard>
 
-          <Text style={[styles.legalFooter, { color: theme.textMuted }]}>
-            {t('profile.legalFooter')}
-          </Text>
+          {user ? (
+            <View style={{ gap: 10 }}>
+              <ActionPill
+                label={t('profile.signOut')}
+                variant="secondary"
+                onPress={async () => {
+                  await signOut();
+                  onClose();
+                }}
+              />
+              <ActionPill
+                label={deletingAccount ? '...' : t('profile.deleteAccount')}
+                variant="danger"
+                disabled={deletingAccount}
+                onPress={onDeleteAccount}
+              />
+            </View>
+          ) : null}
         </ScrollView>
       </SafeAreaView>
     </Modal>
@@ -619,60 +966,67 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
+    paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   iconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: Radius.md,
+    width: 36,
+    height: 36,
+    borderRadius: Radius.sm,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  topTitle: { fontFamily: DisplayFont.bold, fontSize: 17, fontWeight: '800' },
+  topTitle: { fontFamily: DisplayFont.bold, fontSize: 18, letterSpacing: 0.4 },
   saveHeaderText: { fontSize: 14, fontWeight: '800' },
-
-  scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: 48 },
-  sectionCard: { padding: Spacing.three, gap: 11 },
+  scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: 60 },
+  sectionCard: { padding: Spacing.three, gap: 12 },
   sectionTitle: { fontSize: 15, fontWeight: '800' },
+  subSectionLabel: { fontSize: 12, fontWeight: '600' },
+  twoCol: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+  wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chipRow: { gap: 8, paddingVertical: 2 },
+  input: {
+    borderWidth: 1,
+    borderRadius: Radius.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+  },
+  pill: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+  },
+  pillText: { fontSize: 12, fontWeight: '700' },
   rowBetween: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
   },
-  rowLabel: { fontSize: 14, fontWeight: '700' },
+  rowLabel: { fontSize: 14, fontWeight: '600' },
   rowSub: { fontSize: 12, lineHeight: 17 },
-  twoCol: { flexDirection: 'row', gap: 8 },
-  wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chipRow: { gap: 6 },
-  pill: {
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-  },
-  pillText: { fontSize: 11, fontWeight: '800' },
   langBtn: {
     flex: 1,
-    paddingVertical: 9,
-    borderRadius: Radius.md,
-    borderWidth: 1,
     alignItems: 'center',
-  },
-  input: {
+    paddingVertical: 9,
+    borderRadius: Radius.sm,
     borderWidth: 1,
-    borderRadius: Radius.md,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 13,
   },
   settingsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 6,
+    paddingVertical: 8,
+    gap: 10,
   },
-  legalFooter: { fontSize: 11, lineHeight: 16, textAlign: 'center', paddingHorizontal: 8 },
+  socialEditRow: { gap: 6 },
+  adminItemBox: {
+    padding: 10,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    gap: 6,
+  },
 });

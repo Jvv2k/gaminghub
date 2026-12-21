@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import * as WebBrowser from 'expo-web-browser';
+import { openExternalStreamOrApp } from '@/services/stream-links';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -564,7 +564,7 @@ function BattleRoyaleTournamentView({
             {br.where_to_watch.map((link) => (
               <Pressable
                 key={link.url}
-                onPress={() => WebBrowser.openBrowserAsync(link.url)}
+                onPress={() => openExternalStreamOrApp(link.url)}
                 style={[brStyles.watchBtn, { backgroundColor: theme.backgroundCard }]}>
                 <AppIcon
                   name={{ ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }}

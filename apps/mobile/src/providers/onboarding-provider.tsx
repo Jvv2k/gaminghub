@@ -10,13 +10,27 @@ import type {
 
 const ONBOARDING_STORAGE_KEY = 'gaminghub_onboarding_state_v1';
 
-export type ProfileStatusBadge = 'developer' | 'pro_player' | 'pro_member' | 'competitive';
+export type ProfileStatusBadge =
+  | 'developer'
+  | 'pro_player'
+  | 'partner'
+  | 'streamer'
+  | 'pro_member'
+  | 'competitive';
 
 export interface LocalProfileSocials {
   x: string;
   instagram: string;
   discord: string;
   twitch: string;
+  youtube: string;
+}
+
+export interface AutoTopGameEntry {
+  slug: string;
+  name: string;
+  platform: GamingPlatformId;
+  activityLabel: string;
 }
 
 export interface LocalProfileDraft {
@@ -25,6 +39,7 @@ export interface LocalProfileDraft {
   countryCode: string;
   primaryGameSlug: string;
   profileBadge: ProfileStatusBadge;
+  secondaryBadge: ProfileStatusBadge | null;
   bio: string;
   socials: LocalProfileSocials;
   avatarPresetColor: string;
@@ -81,12 +96,64 @@ export interface OnboardingState {
   reportedItemIds: string[];
   localSetups: SettingPresetRecord[];
   linkedAccounts: LinkedAccountTelemetry[];
+  accountVisibility: Record<string, boolean>;
+  topPlayedGames: AutoTopGameEntry[];
   myTeam: LocalTeamRoster;
   coachProgress: CoachProgressState;
   profileDraft: LocalProfileDraft;
 }
 
 const TODAY_ISO = new Date().toISOString().slice(0, 10);
+
+const PLATFORM_TOP_GAMES: Record<GamingPlatformId, Array<{ slug: string; name: string }>> = {
+  riot: [
+    { slug: 'valorant', name: 'Valorant' },
+    { slug: 'league-of-legends', name: 'League of Legends' },
+  ],
+  steam: [
+    { slug: 'counter-strike-2', name: 'Counter-Strike 2' },
+    { slug: 'dota-2', name: 'Dota 2' },
+  ],
+  epic: [
+    { slug: 'fortnite', name: 'Fortnite' },
+    { slug: 'rocket-league', name: 'Rocket League' },
+  ],
+  battlenet: [
+    { slug: 'overwatch-2', name: 'Overwatch 2' },
+    { slug: 'call-of-duty', name: 'Call of Duty' },
+  ],
+  xbox: [
+    { slug: 'halo-infinite', name: 'Halo Infinite' },
+    { slug: 'gears-of-war-e-day', name: 'Gears of War: E-Day' },
+  ],
+  playstation: [
+    { slug: 'rainbow-six-siege', name: 'Rainbow Six Siege' },
+    { slug: 'ea-sports-fc', name: 'EA Sports FC' },
+  ],
+  discord: [],
+};
+
+export function analyzeTopPlayedGames(accounts: LinkedAccountTelemetry[]): AutoTopGameEntry[] {
+  const seen = new Set<string>();
+  const results: AutoTopGameEntry[] = [];
+
+  for (const acc of accounts) {
+    const candidates = PLATFORM_TOP_GAMES[acc.platform] ?? [];
+    for (const candidate of candidates) {
+      if (seen.has(candidate.slug)) continue;
+      seen.add(candidate.slug);
+      results.push({
+        slug: candidate.slug,
+        name: candidate.name,
+        platform: acc.platform,
+        activityLabel: `${acc.rank_label || 'Competitivo'} · ${acc.handle}`,
+      });
+      if (results.length >= 3) return results;
+    }
+  }
+
+  return results;
+}
 
 const DEFAULT_STATE: OnboardingState = {
   completed: false,
@@ -100,7 +167,7 @@ const DEFAULT_STATE: OnboardingState = {
     widgetFormat: 'head_to_head',
     widgetSize: '4x2',
   },
-  favoriteGameSlugs: ['valorant', 'counter-strike-2'],
+  favoriteGameSlugs: ['overwatch-2', 'valorant', 'fortnite'],
   followedOrgIds: [],
   followedPlayerIds: [],
   favoriteMatchIds: [],
@@ -108,45 +175,41 @@ const DEFAULT_STATE: OnboardingState = {
   reportedItemIds: [],
   localSetups: [],
   linkedAccounts: [],
+  accountVisibility: {},
+  topPlayedGames: [],
   myTeam: {
-    teamName: 'Tu Equipo',
-    teamTag: 'GHUB',
-    gameSlug: 'valorant',
+    teamName: 'OWWC Mexico',
+    teamTag: 'OWWC MX',
+    gameSlug: 'overwatch-2',
     members: [
-      { handle: 'MateoFPS', role: 'Initiator' },
-      { handle: 'SantiGG', role: 'Controller' },
+      { handle: 'Jvv', role: 'Flex' },
+      { handle: 'MateoFPS', role: 'Support' },
     ],
   },
   coachProgress: {
-    streakDays: 3,
-    weeklyMinutesCompleted: 75,
+    streakDays: 0,
+    weeklyMinutesCompleted: 0,
     weeklyGoalMinutes: 180,
     dailyChatCount: 0,
     dailyChatDate: TODAY_ISO,
-    currentRank: 'Platino',
-    targetRank: 'Diamante',
-    history: [
-      {
-        id: 'hist-seed-1',
-        title: 'Warmup Express 15m · Valorant',
-        gameName: 'Valorant',
-        minutes: 15,
-        completedAt: new Date(Date.now() - 24 * 3600_000).toISOString(),
-      },
-    ],
+    currentRank: 'Competitivo',
+    targetRank: 'Top 500',
+    history: [],
   },
   profileDraft: {
     nickname: 'Jvv',
     realName: 'Javier Rodríguez',
     countryCode: 'MX',
-    primaryGameSlug: 'valorant',
+    primaryGameSlug: 'overwatch-2',
     profileBadge: 'developer',
-    bio: 'Fundador de GamingHub · Competitivo en FPS y tácticos.',
+    secondaryBadge: 'pro_player',
+    bio: 'Fundador de GamingHub · OWWC Mexico.',
     socials: {
-      x: 'Jvv2k',
-      instagram: 'jvv.gg',
-      discord: '@jvv',
-      twitch: 'jvv',
+      x: '',
+      instagram: '',
+      discord: '',
+      twitch: '',
+      youtube: '',
     },
     avatarPresetColor: '#FF5A36',
     bannerPresetColor: '#2B1216',
@@ -158,6 +221,7 @@ const DEFAULT_STATE: OnboardingState = {
 interface OnboardingContextValue {
   state: OnboardingState;
   isHydrated: boolean;
+  isDeveloper: boolean;
   modalVisible: boolean;
   openOnboarding: () => void;
   completeOnboarding: (
@@ -173,6 +237,7 @@ interface OnboardingContextValue {
   removeLocalSetup: (setupId: string) => Promise<void>;
   upsertLinkedAccount: (account: LinkedAccountTelemetry) => Promise<void>;
   unlinkGamingAccount: (platform: GamingPlatformId) => Promise<void>;
+  toggleAccountVisibility: (key: string) => Promise<void>;
   updateMyTeam: (team: LocalTeamRoster) => Promise<void>;
   recordCoachMinutes: (minutes: number, sessionTitle?: string, gameName?: string) => Promise<void>;
   incrementDailyCoachChat: () => Promise<void>;
@@ -194,9 +259,16 @@ async function readStoredState(): Promise<OnboardingState | null> {
         : await SecureStore.getItemAsync(ONBOARDING_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<OnboardingState>;
+    const mergedLinked = parsed.linkedAccounts ?? [];
     return {
       ...DEFAULT_STATE,
       ...parsed,
+      linkedAccounts: mergedLinked,
+      accountVisibility: parsed.accountVisibility ?? {},
+      topPlayedGames:
+        parsed.topPlayedGames && parsed.topPlayedGames.length > 0
+          ? parsed.topPlayedGames
+          : analyzeTopPlayedGames(mergedLinked),
       profileDraft: {
         ...DEFAULT_STATE.profileDraft,
         ...(parsed.profileDraft ?? {}),
@@ -260,9 +332,12 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       profileDraft?: Partial<LocalProfileDraft>;
     },
   ) {
+    const nextLinked = updates?.linkedAccounts ?? state.linkedAccounts;
     const next: OnboardingState = {
       ...state,
       ...(updates ?? {}),
+      linkedAccounts: nextLinked,
+      topPlayedGames: analyzeTopPlayedGames(nextLinked),
       profileDraft: {
         ...state.profileDraft,
         ...(updates?.profileDraft ?? {}),
@@ -316,13 +391,35 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     const filtered = (state.linkedAccounts ?? []).filter(
       (a) => a.platform !== account.platform,
     );
-    await persist({ ...state, linkedAccounts: [account, ...filtered] });
+    const nextAccounts = [account, ...filtered];
+    const nextTop = analyzeTopPlayedGames(nextAccounts);
+    const nextVisibility = {
+      ...(state.accountVisibility ?? {}),
+      [account.platform]: state.accountVisibility?.[account.platform] ?? true,
+    };
+    await persist({
+      ...state,
+      linkedAccounts: nextAccounts,
+      topPlayedGames: nextTop,
+      accountVisibility: nextVisibility,
+    });
   }
 
   async function unlinkGamingAccount(platform: GamingPlatformId) {
+    const nextAccounts = (state.linkedAccounts ?? []).filter((a) => a.platform !== platform);
     await persist({
       ...state,
-      linkedAccounts: (state.linkedAccounts ?? []).filter((a) => a.platform !== platform),
+      linkedAccounts: nextAccounts,
+      topPlayedGames: analyzeTopPlayedGames(nextAccounts),
+    });
+  }
+
+  async function toggleAccountVisibility(key: string) {
+    const prev = state.accountVisibility ?? {};
+    const current = prev[key] !== false;
+    await persist({
+      ...state,
+      accountVisibility: { ...prev, [key]: !current },
     });
   }
 
@@ -425,10 +522,15 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     setModalVisible(true);
   }
 
+  const isDeveloper =
+    state.profileDraft.profileBadge === 'developer' ||
+    state.profileDraft.secondaryBadge === 'developer';
+
   const value = useMemo<OnboardingContextValue>(
     () => ({
       state,
       isHydrated,
+      isDeveloper,
       modalVisible,
       openOnboarding,
       completeOnboarding,
@@ -440,6 +542,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       removeLocalSetup,
       upsertLinkedAccount,
       unlinkGamingAccount,
+      toggleAccountVisibility,
       updateMyTeam,
       recordCoachMinutes,
       incrementDailyCoachChat,
@@ -450,7 +553,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       unblockUser,
       markItemReported,
     }),
-    [state, isHydrated, modalVisible],
+    [state, isHydrated, isDeveloper, modalVisible],
   );
 
   return <OnboardingContext.Provider value={value}>{children}</OnboardingContext.Provider>;

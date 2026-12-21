@@ -1136,4 +1136,114 @@ export const gamingHubApi = {
       accessToken,
       body: { expo_push_notification_token: expoPushToken },
     }),
+
+  // Live Catalog + Liquipedia Search (OWWC Mexico, global teams & players)
+  searchEsportsCatalog: (q: string, type: 'all' | 'team' | 'player' = 'all') =>
+    apiRequest<{
+      teams: Array<{
+        id: string;
+        full_name: string;
+        short_tag: string;
+        region_name: string;
+        country_code: string | null;
+        logo_image_address: string | null;
+        official_web_address: string | null;
+        source: 'catalog';
+      }>;
+      players: Array<{
+        id: string;
+        in_game_handle: string;
+        full_legal_name: string | null;
+        nationality_country_code: string | null;
+        primary_role: string | null;
+        photo_image_address: string | null;
+        source: 'catalog';
+      }>;
+      external_results: Array<{
+        id: string;
+        name: string;
+        short_tag: string;
+        description: string;
+        liquipedia_url: string;
+        source: 'liquipedia_search';
+      }>;
+    }>(`/api/v1/esports/search?q=${encodeURIComponent(q)}&type=${type}`),
+
+  // Secure Pro Player Anti-Impersonation Verification
+  startProClaim: (payload: {
+    requester_gamertag: string;
+    target_player_handle: string;
+    target_team_name?: string;
+    proof_platform: 'x' | 'twitch' | 'liquipedia' | 'discord' | 'instagram';
+    proof_url: string;
+  }) =>
+    apiRequest<{
+      claim: {
+        id: string;
+        target_player_handle: string;
+        verification_code: string;
+        proof_url: string;
+        status: 'pending' | 'verified' | 'rejected';
+        instructions: string;
+      };
+    }>('/api/v1/esports/pro-claims/start', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  verifyProClaimBio: (claimId: string, proofUrl: string, verificationCode: string) =>
+    apiRequest<{
+      verified: boolean;
+      status: 'pending' | 'verified';
+      message: string;
+    }>(`/api/v1/esports/pro-claims/${encodeURIComponent(claimId)}/verify-bio`, {
+      method: 'POST',
+      body: { proof_url: proofUrl, verification_code: verificationCode },
+    }),
+
+  // Beta Feedback Reporter & Developer Admin Panel
+  submitBetaFeedback: (payload: {
+    gamertag?: string;
+    category: 'bug' | 'idea' | 'ux' | 'data';
+    screen_name?: string;
+    message: string;
+  }) =>
+    apiRequest<{ received: boolean; message: string }>('/api/v1/beta/feedback', {
+      method: 'POST',
+      body: payload,
+    }),
+
+  getAdminOverview: () =>
+    apiRequest<{
+      total_beta_testers: number;
+      founder_cap: number;
+      pending_pro_claims: Array<{
+        id: string;
+        requester_gamertag: string;
+        target_player_handle: string;
+        target_team_name: string | null;
+        verification_code: string;
+        proof_platform: string;
+        proof_url: string;
+        status: string;
+        auto_verified: boolean;
+        created_at: string;
+      }>;
+      recent_feedback: Array<{
+        id: string;
+        gamertag: string | null;
+        category: string;
+        screen_name: string | null;
+        message: string;
+        app_version: string;
+        created_at: string;
+      }>;
+      admin_key_configured: boolean;
+    }>('/api/v1/beta/admin-overview'),
+
+  reviewProClaim: (claimId: string, status: 'verified' | 'rejected', reviewerNote = '') =>
+    apiRequest<{ updated: boolean }>(`/api/v1/beta/admin/pro-claims/${encodeURIComponent(claimId)}`, {
+      method: 'PATCH',
+      body: { status, reviewer_note: reviewerNote },
+    }),
 };

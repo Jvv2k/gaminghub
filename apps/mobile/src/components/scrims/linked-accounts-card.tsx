@@ -6,6 +6,7 @@ import {
   Modal,
   Pressable,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -25,13 +26,14 @@ import {
   type GamingAccountProvider,
   type GamingPlatformId,
 } from '@/services/api';
+import { openExternalStreamOrApp } from '@/services/stream-links';
 
 const FALLBACK_PROVIDERS: GamingAccountProvider[] = [
   { id: 'riot', name: 'Riot Games', games_label: 'Valorant · LoL', placeholder: 'TuRiotID#LAN', supports_auto_stats: true, accent_color: '#FF4655' },
   { id: 'steam', name: 'Steam', games_label: 'CS2 · Dota 2', placeholder: 'SteamID o URL', supports_auto_stats: true, accent_color: '#38BDF8' },
   { id: 'epic', name: 'Epic / Fortnite', games_label: 'Fortnite · RL', placeholder: 'Epic Display Name', supports_auto_stats: true, accent_color: '#A855F7' },
-  { id: 'battlenet', name: 'Battle.net', games_label: 'CoD · Overwatch 2', placeholder: 'BattleTag#1234', supports_auto_stats: true, accent_color: '#0EA5E9' },
-  { id: 'xbox', name: 'Xbox Live', games_label: 'CoD · Gears · Halo', placeholder: 'Gamertag', supports_auto_stats: true, accent_color: '#22C55E' },
+  { id: 'battlenet', name: 'Battle.net', games_label: 'Overwatch 2 · CoD', placeholder: 'BattleTag#1234', supports_auto_stats: true, accent_color: '#0EA5E9' },
+  { id: 'xbox', name: 'Xbox Live', games_label: 'Halo · Gears · CoD', placeholder: 'Gamertag', supports_auto_stats: true, accent_color: '#22C55E' },
   { id: 'playstation', name: 'PlayStation (PSN)', games_label: 'R6 · CoD · EA FC', placeholder: 'PSN Online ID', supports_auto_stats: false, accent_color: '#3B82F6' },
   { id: 'discord', name: 'Discord', games_label: 'Canales Scrims', placeholder: '@tuusuario', supports_auto_stats: false, accent_color: '#5865F2' },
 ];
@@ -46,10 +48,21 @@ const PLATFORM_ABBR: Record<GamingPlatformId, string> = {
   discord: 'DSC',
 };
 
+const PLATFORM_OFFICIAL_AUTH_URLS: Record<GamingPlatformId, string> = {
+  riot: 'https://account.riotgames.com/',
+  steam: 'https://steamcommunity.com/login/home/',
+  epic: 'https://www.epicgames.com/account/personal',
+  battlenet: 'https://account.battle.net/overview',
+  xbox: 'https://www.xbox.com/play',
+  playstation: 'https://my.account.sony.com/',
+  discord: 'https://discord.com/app',
+};
+
 export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
   const theme = useTheme();
   const { t } = useI18n();
-  const { state, upsertLinkedAccount, unlinkGamingAccount } = useOnboarding();
+  const { state, upsertLinkedAccount, unlinkGamingAccount, toggleAccountVisibility } =
+    useOnboarding();
 
   const [connectingProvider, setConnectingProvider] = useState<GamingAccountProvider | null>(null);
   const [handleInput, setHandleInput] = useState('');
@@ -63,6 +76,7 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
 
   const providers = providersQuery.data?.providers ?? FALLBACK_PROVIDERS;
   const linkedMap = new Map((state.linkedAccounts ?? []).map((a) => [a.platform, a]));
+  const visibilityMap = state.accountVisibility ?? {};
 
   async function handleConnectSubmit() {
     if (!connectingProvider || handleInput.trim().length < 2) return;
@@ -91,7 +105,7 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
         </Text>
         {!compact ? (
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-            {t('scrims.linkedAccountsSubtitle')}
+            Conecta tus cuentas reales para analizar tu Top 3 de juegos y elige cuáles mostrar como logo en tu perfil.
           </Text>
         ) : null}
       </View>
@@ -99,6 +113,7 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
       <View style={styles.list}>
         {providers.map((provider, idx) => {
           const linked = linkedMap.get(provider.id);
+          const isVisibleOnProfile = visibilityMap[provider.id] !== false;
           return (
             <View key={provider.id}>
               {idx > 0 ? <HairlineDivider /> : null}
@@ -142,7 +157,7 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
                         { backgroundColor: theme.backgroundElevated, borderColor: theme.border },
                       ]}>
                       <Text style={[styles.actionBtnText, { color: theme.textSecondary }]}>
-                        {t('scrims.disconnect')}
+                        Quitar
                       </Text>
                     </Pressable>
                   ) : (
@@ -162,17 +177,16 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
                   )}
                 </View>
 
-                {/* Synced In-Game Stats Strip when connected */}
-                {linked && provider.id !== 'discord' ? (
-                  <View
-                    style={[
-                      styles.statsStrip,
-                      { backgroundColor: theme.backgroundElevated, borderColor: theme.border },
-                    ]}>
-                    <MiniStat label="K/D" value={linked.kd_ratio.toFixed(2)} />
-                    <MiniStat label="WIN RATE" value={`${linked.win_rate_pct}%`} accent />
-                    <MiniStat label={linked.top_stat_label} value={linked.top_stat_value} />
-                    <MiniStat label="MATCHES" value={String(linked.matches_played)} />
+                {linked ? (
+                  <View style={styles.visibilityRow}>
+                    <Text style={[styles.visibilityLabel, { color: theme.textSecondary }]}>
+                      Mostrar logo en mi perfil
+                    </Text>
+                    <Switch
+                      value={isVisibleOnProfile}
+                      onValueChange={() => toggleAccountVisibility(provider.id)}
+                      trackColor={{ false: theme.backgroundElevated, true: theme.accent }}
+                    />
                   </View>
                 ) : null}
               </View>
@@ -181,7 +195,7 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
         })}
       </View>
 
-      {/* Connect Account Modal */}
+      {/* Connect Official Account Modal */}
       <Modal
         visible={Boolean(connectingProvider)}
         transparent
@@ -194,16 +208,29 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
               { backgroundColor: theme.backgroundCard, borderColor: theme.border },
             ]}>
             <Text style={[styles.modalTitle, { color: theme.text }]}>
-              {t('scrims.connectAccount')} · {connectingProvider?.name}
+              Conectar {connectingProvider?.name}
             </Text>
-            <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-              {connectingProvider?.games_label}
+            <Text style={[styles.modalSub, { color: theme.textSecondary }]}>
+              Abre primero tu cuenta oficial de {connectingProvider?.name} para confirmar tu ID real
+              y vincularlo con tus juegos más jugados.
             </Text>
+
+            {connectingProvider ? (
+              <ActionPill
+                label={`Abrir cuenta oficial de ${connectingProvider.name}`}
+                variant="secondary"
+                onPress={() =>
+                  openExternalStreamOrApp(PLATFORM_OFFICIAL_AUTH_URLS[connectingProvider.id])
+                }
+              />
+            ) : null}
+
             <TextInput
               value={handleInput}
               onChangeText={setHandleInput}
               autoCapitalize="none"
-              placeholder={connectingProvider?.placeholder}
+              autoCorrect={false}
+              placeholder={connectingProvider?.placeholder ?? 'Usuario / ID'}
               placeholderTextColor={theme.textMuted}
               style={[
                 styles.input,
@@ -214,6 +241,7 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
                 },
               ]}
             />
+
             <View style={styles.modalActions}>
               <ActionPill
                 label={t('common.cancel')}
@@ -221,7 +249,7 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
                 onPress={() => setConnectingProvider(null)}
               />
               <ActionPill
-                label={syncing ? t('scrims.syncing') : t('scrims.connectAccount')}
+                label={syncing ? 'Analizando...' : 'Vincular y analizar'}
                 disabled={syncing || handleInput.trim().length < 2}
                 onPress={handleConnectSubmit}
               />
@@ -233,92 +261,65 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function MiniStat({
-  label,
-  value,
-  accent = false,
-}: {
-  label: string;
-  value: string;
-  accent?: boolean;
-}) {
-  const theme = useTheme();
-  return (
-    <View style={styles.miniStat}>
-      <Text style={[styles.miniStatVal, { color: accent ? theme.accentBright : theme.text }]}>
-        {value}
-      </Text>
-      <Text style={[styles.miniStatLabel, { color: theme.textMuted }]}>{label}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   card: { padding: Spacing.three, gap: Spacing.two },
   headerBlock: { gap: 4 },
-  title: { fontSize: 15, fontWeight: '800', letterSpacing: -0.2 },
+  title: { fontSize: 15, fontWeight: '800' },
   subtitle: { fontSize: 12, lineHeight: 17 },
   list: { gap: 2 },
   rowWrap: { paddingVertical: 10, gap: 8 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   platformBadge: {
-    width: 42,
-    height: 34,
-    borderRadius: Radius.sm,
+    width: 44,
+    height: 30,
+    borderRadius: 6,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   platformBadgeText: { fontSize: 10, fontWeight: '900', letterSpacing: 0.4 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  providerName: { fontSize: 13, fontWeight: '800' },
+  providerName: { fontSize: 13, fontWeight: '700' },
   connectedDot: { width: 7, height: 7, borderRadius: 4 },
-  providerSub: { fontSize: 11, fontWeight: '600' },
+  providerSub: { fontSize: 11 },
   actionBtn: {
-    paddingHorizontal: 11,
+    paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: Radius.pill,
+    borderRadius: Radius.sm,
     borderWidth: 1,
   },
-  actionBtnText: { fontSize: 11, fontWeight: '800' },
-
-  statsStrip: {
+  actionBtnText: { fontSize: 11, fontWeight: '700' },
+  visibilityRow: {
     flexDirection: 'row',
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 6,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingLeft: 54,
   },
-  miniStat: { flex: 1, alignItems: 'center', gap: 2 },
-  miniStatVal: { fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  miniStatLabel: { fontSize: 9, fontWeight: '700', textTransform: 'uppercase' },
-
+  visibilityLabel: { fontSize: 12, fontWeight: '500' },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.75)',
-    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.8)',
     justifyContent: 'center',
     padding: Spacing.four,
   },
   modalCard: {
-    width: '100%',
     borderRadius: Radius.lg,
     borderWidth: 1,
     padding: Spacing.four,
-    gap: 12,
+    gap: Spacing.three,
   },
-  modalTitle: { fontSize: 16, fontWeight: '800' },
+  modalTitle: { fontSize: 17, fontWeight: '800' },
+  modalSub: { fontSize: 13, lineHeight: 18 },
   input: {
     borderWidth: 1,
     borderRadius: Radius.md,
     paddingHorizontal: 12,
-    paddingVertical: 11,
+    paddingVertical: 10,
     fontSize: 14,
   },
   modalActions: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
     gap: 10,
-    marginTop: 4,
   },
 });

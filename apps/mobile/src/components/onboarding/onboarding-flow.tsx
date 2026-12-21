@@ -22,6 +22,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppIcon } from '@/components/athetiks/app-icon';
 import { PlayerAvatar, TeamCrest } from '@/components/athetiks/team-crest';
 import { ActionPill, ProBadge } from '@/components/athetiks/ui-primitives';
+import { LinkedAccountsCard } from '@/components/scrims/linked-accounts-card';
 import { DisplayFont, getGameAccentColor, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/providers/auth-provider';
@@ -29,8 +30,9 @@ import { useI18n } from '@/providers/i18n-provider';
 import { useOnboarding } from '@/providers/onboarding-provider';
 import { gamingHubApi } from '@/services/api';
 import { pickProfileMediaFromLibrary } from '@/services/profile-media';
+import { openExternalStreamOrApp } from '@/services/stream-links';
 
-type WizardStep = 'welcome' | 1 | 2 | 3 | 4 | 5;
+type WizardStep = 'welcome' | 1 | 2 | 3 | 4 | 5 | 6;
 
 const AVATAR_PRESET_COLORS = [
   '#FF5A36',
@@ -94,6 +96,14 @@ export function OnboardingFlow() {
   const [notifyStart, setNotifyStart] = useState(true);
   const [notifyBefore, setNotifyBefore] = useState(true);
   const [notifyResult, setNotifyResult] = useState(false);
+  const [notificationsRequested, setNotificationsRequested] = useState(false);
+
+  // Step 6: Post-Config Socials & Gaming Accounts
+  const [socialX, setSocialX] = useState(state.profileDraft.socials?.x ?? '');
+  const [socialIg, setSocialIg] = useState(state.profileDraft.socials?.instagram ?? '');
+  const [socialDiscord, setSocialDiscord] = useState(state.profileDraft.socials?.discord ?? '');
+  const [socialTwitch, setSocialTwitch] = useState(state.profileDraft.socials?.twitch ?? '');
+  const [socialYoutube, setSocialYoutube] = useState(state.profileDraft.socials?.youtube ?? '');
   const [finishing, setFinishing] = useState(false);
 
   const gamesQuery = useQuery({
@@ -112,6 +122,12 @@ export function OnboardingFlow() {
     queryKey: ['esports-players', 'onboarding'],
     queryFn: gamingHubApi.getPlayers,
     enabled: modalVisible,
+  });
+
+  const liveTeamSearchQuery = useQuery({
+    queryKey: ['esports-search-onboarding-team', teamSearch.trim()],
+    queryFn: () => gamingHubApi.searchEsportsCatalog(teamSearch.trim(), 'team'),
+    enabled: modalVisible && step === 3 && teamSearch.trim().length >= 2,
   });
 
   const games = gamesQuery.data?.games ?? [];
@@ -344,6 +360,13 @@ export function OnboardingFlow() {
           bannerPresetColor: bannerColor,
           avatarUri,
           bannerUri,
+          socials: {
+            x: socialX.trim().replace(/^@/, ''),
+            instagram: socialIg.trim().replace(/^@/, ''),
+            discord: socialDiscord.trim(),
+            twitch: socialTwitch.trim().replace(/^@/, ''),
+            youtube: socialYoutube.trim().replace(/^@/, ''),
+          },
         },
       });
     } finally {
@@ -353,7 +376,7 @@ export function OnboardingFlow() {
 
   if (!modalVisible) return null;
 
-  const progressPct = typeof step === 'number' ? (step / 5) * 100 : 0;
+  const progressPct = typeof step === 'number' ? (step / 6) * 100 : 0;
 
   return (
     <Modal visible={modalVisible} animationType="fade" statusBarTranslucent>
@@ -1003,6 +1026,46 @@ export function OnboardingFlow() {
                       </Pressable>
                     );
                   })}
+                  {(liveTeamSearchQuery.data?.external_results ?? []).map((ext) => {
+                    const selected = selectedOrgIds.includes(ext.id);
+                    return (
+                      <Pressable
+                        key={ext.id}
+                        onPress={() => toggleSelection(selectedOrgIds, ext.id, setSelectedOrgIds)}
+                        style={[
+                          styles.entityRow,
+                          {
+                            backgroundColor: selected ? theme.accentSoft : theme.backgroundCard,
+                            borderColor: selected ? theme.accent : theme.border,
+                          },
+                        ]}>
+                        <TeamCrest tag={ext.short_tag} logoUrl={null} size={40} />
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text style={[styles.entityName, { color: theme.text }]}>
+                            {ext.name}
+                          </Text>
+                          <Text style={[styles.entityMeta, { color: theme.textMuted }]}>
+                            {ext.short_tag} · Liquipedia
+                          </Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.selectBadge,
+                            {
+                              backgroundColor: selected ? theme.accent : theme.backgroundElevated,
+                            },
+                          ]}>
+                          <Text
+                            style={[
+                              styles.selectBadgeText,
+                              { color: selected ? '#FFFFFF' : theme.textSecondary },
+                            ]}>
+                            {selected ? (isEn ? 'Following' : 'Siguiendo') : isEn ? 'Follow' : 'Seguir'}
+                          </Text>
+                        </View>
+                      </Pressable>
+                    );
+                  })}
                 </View>
               )}
             </ScrollView>
@@ -1073,6 +1136,46 @@ export function OnboardingFlow() {
                             {player.current_roster?.organization?.short_tag ?? 'PRO'} ·{' '}
                             {player.current_roster?.game?.full_name ?? 'Esports'} ·{' '}
                             {player.primary_role ?? 'Pro'}
+                          </Text>
+                        </View>
+                        <View
+                          style={[
+                            styles.selectBadge,
+                            {
+                              backgroundColor: selected ? theme.accent : theme.backgroundElevated,
+                            },
+                          ]}>
+                          <Text
+                            style={[
+                              styles.selectBadgeText,
+                              { color: selected ? '#FFFFFF' : theme.textSecondary },
+                            ]}>
+                            {selected ? (isEn ? 'Following' : 'Siguiendo') : isEn ? 'Follow' : 'Seguir'}
+                          </Text>
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                  {(liveTeamSearchQuery.data?.external_results ?? []).map((ext) => {
+                    const selected = selectedOrgIds.includes(ext.id);
+                    return (
+                      <Pressable
+                        key={ext.id}
+                        onPress={() => toggleSelection(selectedOrgIds, ext.id, setSelectedOrgIds)}
+                        style={[
+                          styles.entityRow,
+                          {
+                            backgroundColor: selected ? theme.accentSoft : theme.backgroundCard,
+                            borderColor: selected ? theme.accent : theme.border,
+                          },
+                        ]}>
+                        <TeamCrest tag={ext.short_tag} logoUrl={null} size={40} />
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text style={[styles.entityName, { color: theme.text }]}>
+                            {ext.name}
+                          </Text>
+                          <Text style={[styles.entityMeta, { color: theme.textMuted }]}>
+                            {ext.short_tag} · Liquipedia
                           </Text>
                         </View>
                         <View
@@ -1183,24 +1286,109 @@ export function OnboardingFlow() {
 
               <View style={styles.finalButtons}>
                 <ActionPill
+                  label={isEn ? 'Enable alerts & connect accounts' : 'Activar alertas y conectar redes'}
+                  disabled={finishing}
+                  onPress={() => {
+                    setNotificationsRequested(true);
+                    setStep(6);
+                  }}
+                />
+                <Pressable
+                  disabled={finishing}
+                  onPress={() => {
+                    setNotificationsRequested(false);
+                    setStep(6);
+                  }}
+                  style={styles.skipAllBtn}>
+                  <Text style={[styles.skipAllText, { color: theme.textMuted }]}>
+                    {isEn ? 'Not now, continue to accounts' : 'Ahora no, continuar a redes'}
+                  </Text>
+                </Pressable>
+              </View>
+            </ScrollView>
+          ) : null}
+
+          {/* STEP 6: POST-CONFIGURATION ACCOUNTS & SOCIAL NETWORKS CONNECT */}
+          {step === 6 ? (
+            <ScrollView
+              contentContainerStyle={styles.scrollBody}
+              keyboardShouldPersistTaps="handled">
+              <Text style={[styles.stepTitle, { color: theme.text }]}>
+                {isEn ? 'Connect your accounts & socials' : 'Conecta tus cuentas y redes'}
+              </Text>
+              <Text style={[styles.stepSub, { color: theme.textSecondary }]}>
+                {isEn
+                  ? 'Link your real gaming accounts to auto-detect your Top 3 games, and add the social links you want to show on your player card.'
+                  : 'Vincula tus cuentas gaming para detectar tu Top 3 de juegos y agrega tus redes sociales. Puedes cambiar o saltar en cualquier momento.'}
+              </Text>
+
+              <LinkedAccountsCard compact />
+
+              <View
+                style={[
+                  styles.pushMockup,
+                  { backgroundColor: theme.backgroundCard, borderColor: theme.border, gap: 10 },
+                ]}>
+                <Text style={[styles.entityName, { color: theme.text }]}>
+                  {isEn ? 'Social networks' : 'Redes sociales (opcional)'}
+                </Text>
+                {[
+                  { label: 'X / Twitter', value: socialX, set: setSocialX, placeholder: 'Jvv2k', url: 'https://x.com' },
+                  { label: 'Instagram', value: socialIg, set: setSocialIg, placeholder: 'jvv.gg', url: 'https://instagram.com' },
+                  { label: 'Discord', value: socialDiscord, set: setSocialDiscord, placeholder: '@jvv', url: 'https://discord.com/app' },
+                  { label: 'Twitch', value: socialTwitch, set: setSocialTwitch, placeholder: 'tu_canal', url: 'https://twitch.tv' },
+                  { label: 'YouTube', value: socialYoutube, set: setSocialYoutube, placeholder: 'tu_canal', url: 'https://youtube.com' },
+                ].map((net) => (
+                  <View key={net.label} style={{ gap: 4 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: theme.textSecondary }}>
+                        {net.label}
+                      </Text>
+                      <Pressable onPress={() => openExternalStreamOrApp(net.url)}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: theme.accentBright }}>
+                          {isEn ? 'Open app' : 'Abrir app'}
+                        </Text>
+                      </Pressable>
+                    </View>
+                    <TextInput
+                      value={net.value}
+                      onChangeText={net.set}
+                      autoCapitalize="none"
+                      placeholder={net.placeholder}
+                      placeholderTextColor={theme.textMuted}
+                      style={[
+                        styles.input,
+                        {
+                          backgroundColor: theme.backgroundElement,
+                          borderColor: theme.border,
+                          color: theme.text,
+                        },
+                      ]}
+                    />
+                  </View>
+                ))}
+              </View>
+
+              <View style={styles.finalButtons}>
+                <ActionPill
                   label={
                     finishing
                       ? isEn
                         ? 'Setting up your arena...'
                         : 'Preparando tu arena...'
                       : isEn
-                        ? 'Enable alerts & enter app'
-                        : 'Activar alertas y entrar'
+                        ? 'Finish & enter GamingHub'
+                        : 'Guardar y entrar a GamingHub'
                   }
                   disabled={finishing}
-                  onPress={() => finalizeOnboarding(true)}
+                  onPress={() => finalizeOnboarding(notificationsRequested)}
                 />
                 <Pressable
                   disabled={finishing}
-                  onPress={() => finalizeOnboarding(false)}
+                  onPress={() => finalizeOnboarding(notificationsRequested)}
                   style={styles.skipAllBtn}>
                   <Text style={[styles.skipAllText, { color: theme.textMuted }]}>
-                    {isEn ? 'Not now, enter GamingHub' : 'Ahora no, entrar a GamingHub'}
+                    {isEn ? 'Skip for now' : 'Saltar por ahora'}
                   </Text>
                 </Pressable>
               </View>

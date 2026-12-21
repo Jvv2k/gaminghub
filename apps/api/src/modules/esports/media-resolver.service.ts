@@ -1,5 +1,6 @@
 import { env } from '../../config/env.js';
 import { GLOBAL_ESPORTS_ORGS, GLOBAL_PRO_PLAYERS } from './global-catalog.data.js';
+import { VERIFIED_ORG_LOGO_URLS, VERIFIED_PLAYER_PHOTO_URLS } from './verified-media.data.js';
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const NEGATIVE_CACHE_TTL_MS = 10 * 60 * 1000;
@@ -209,6 +210,11 @@ export class EsportsMediaResolver {
         results.set(tag, toProxiedMediaPath(org.logo_image_address));
         continue;
       }
+      const verifiedOrgUrl = VERIFIED_ORG_LOGO_URLS[tag];
+      if (verifiedOrgUrl) {
+        results.set(tag, toProxiedMediaPath(verifiedOrgUrl));
+        continue;
+      }
       const cacheKey = `org:${tag}`;
       const hit = this.getCachedUrl(cacheKey);
       if (hit !== undefined) {
@@ -256,6 +262,11 @@ export class EsportsMediaResolver {
         results.set(key, toProxiedMediaPath(player.photo_image_address));
         continue;
       }
+      const verifiedPlayerUrl = VERIFIED_PLAYER_PHOTO_URLS[key];
+      if (verifiedPlayerUrl) {
+        results.set(key, toProxiedMediaPath(verifiedPlayerUrl));
+        continue;
+      }
       const cacheKey = `player:${key}`;
       const hit = this.getCachedUrl(cacheKey);
       if (hit !== undefined) {
@@ -296,6 +307,11 @@ export class EsportsMediaResolver {
         continue;
       }
 
+      const verifiedOrgUrl = VERIFIED_ORG_LOGO_URLS[tag];
+      if (verifiedOrgUrl) {
+        results.set(tag, toProxiedMediaPath(verifiedOrgUrl));
+        continue;
+      }
       const cacheKey = `org:${tag}`;
       const hit = this.getCachedUrl(cacheKey);
       if (hit !== undefined) {
@@ -353,6 +369,11 @@ export class EsportsMediaResolver {
         continue;
       }
 
+      const verifiedPlayerUrl = VERIFIED_PLAYER_PHOTO_URLS[key];
+      if (verifiedPlayerUrl) {
+        results.set(key, toProxiedMediaPath(verifiedPlayerUrl));
+        continue;
+      }
       const cacheKey = `player:${key}`;
       const hit = this.getCachedUrl(cacheKey);
       if (hit !== undefined) {

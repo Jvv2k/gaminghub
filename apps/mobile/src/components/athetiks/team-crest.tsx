@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { DisplayFont } from '@/constants/theme';
@@ -59,6 +59,9 @@ export function TeamCrest({
   size?: number;
 }) {
   const [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => {
+    setImageFailed(false);
+  }, [logoUrl]);
   const cleanTag = tag.trim().toUpperCase().slice(0, 3) || 'PRO';
   const tone = pickOrgTone(tag);
   const resolvedUri = !imageFailed ? resolveApiMediaUrl(logoUrl) : null;
@@ -119,6 +122,9 @@ export function PlayerAvatar({
   accentColor?: string;
 }) {
   const [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => {
+    setImageFailed(false);
+  }, [photoUrl]);
   const resolvedUri = !imageFailed ? resolveApiMediaUrl(photoUrl) : null;
   const initials = handle.trim().slice(0, 2).toUpperCase() || 'PR';
 

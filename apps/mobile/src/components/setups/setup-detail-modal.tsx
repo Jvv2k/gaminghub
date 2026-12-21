@@ -87,12 +87,18 @@ export function SetupDetailModal({
   const theme = useTheme();
   const { t } = useI18n();
   const { accessToken } = useAuth();
-  const { blockUser, markItemReported } = useOnboarding();
+  const { state: onboardingState, blockUser, markItemReported } = useOnboarding();
 
   const [copiedCode, setCopiedCode] = useState(false);
   const [targetConvSlug, setTargetConvSlug] = useState<string>('counter-strike-2');
   const [claimOpen, setClaimOpen] = useState(false);
-  const [claimContact, setClaimContact] = useState('');
+  const [claimPlatform, setClaimPlatform] = useState<'x' | 'twitch' | 'liquipedia' | 'instagram'>('x');
+  const [claimProofUrl, setClaimProofUrl] = useState('');
+  const [claimChallenge, setClaimChallenge] = useState<{
+    id: string;
+    code: string;
+    proofUrl: string;
+  } | null>(null);
   const [claimSubmitting, setClaimSubmitting] = useState(false);
 
   const dpi = preset?.mouse_dots_per_inch ?? null;
@@ -163,21 +169,53 @@ export function SetupDetailModal({
     setTimeout(() => setCopiedCode(false), 1800);
   }
 
-  async function handleSubmitClaim() {
-    if (!pro || !claimContact.trim()) return;
+  async function handleStartSecureClaim() {
+    if (!pro || !claimProofUrl.trim()) return;
+    const normalizedUrl = /^https?:\/\//i.test(claimProofUrl.trim())
+      ? claimProofUrl.trim()
+      : `https://${claimProofUrl.trim()}`;
     try {
       setClaimSubmitting(true);
-      await gamingHubApi.submitProClaim({
-        player_handle: pro.in_game_handle,
-        team_name: org?.full_name,
-        social_or_contact: claimContact.trim(),
+      const res = await gamingHubApi.startProClaim({
+        requester_gamertag: onboardingState.profileDraft.nickname || 'Jugador',
+        target_player_handle: pro.in_game_handle,
+        target_team_name: org?.full_name,
+        proof_platform: claimPlatform,
+        proof_url: normalizedUrl,
       });
+      setClaimChallenge({
+        id: res.claim.id,
+        code: res.claim.verification_code,
+        proofUrl: res.claim.proof_url,
+      });
+      await Clipboard.setStringAsync(res.claim.verification_code);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    } catch (err) {
+      Alert.alert(
+        'Verificación segura',
+        err instanceof Error ? err.message : 'Ingresa un enlace HTTPS válido de tu perfil oficial.',
+      );
+    } finally {
+      setClaimSubmitting(false);
+    }
+  }
+
+  async function handleVerifyClaimBio() {
+    if (!claimChallenge) return;
+    try {
+      setClaimSubmitting(true);
+      const res = await gamingHubApi.verifyProClaimBio(
+        claimChallenge.id,
+        claimChallenge.proofUrl,
+        claimChallenge.code,
+      );
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       setClaimOpen(false);
-      setClaimContact('');
-      Alert.alert(t('settings.claimModalTitle'), t('settings.claimSuccess'));
+      setClaimChallenge(null);
+      setClaimProofUrl('');
+      Alert.alert(res.verified ? 'Perfil Pro Verificado' : 'Solicitud en revisión segura', res.message);
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Error');
+      Alert.alert('Error', err instanceof Error ? err.message : 'No se pudo verificar la bio.');
     } finally {
       setClaimSubmitting(false);
     }
@@ -731,7 +769,7 @@ export function SetupDetailModal({
           </View>
         </ScrollView>
 
-        {/* Claim Pro Profile Modal */}
+        {/* Anti-Impersonation 2-Step Pro Verification Modal */}
         <Modal
           visible={claimOpen}
           transparent
@@ -744,38 +782,130 @@ export function SetupDetailModal({
                 { backgroundColor: theme.backgroundCard, borderColor: theme.border },
               ]}>
               <Text style={[styles.claimModalTitle, { color: theme.text }]}>
-                {t('settings.claimModalTitle')} · {pro?.in_game_handle}
+                Verificación Pro Segura · {pro?.in_game_handle}
               </Text>
-              <Text style={[styles.claimSubtitle, { color: theme.textSecondary }]}>
-                {t('settings.claimBannerSubtitle')}
-              </Text>
-              <TextInput
-                value={claimContact}
-                onChangeText={setClaimContact}
-                placeholder={t('settings.claimContactPlaceholder')}
-                placeholderTextColor={theme.textMuted}
-                style={[
-                  styles.claimInput,
-                  {
-                    backgroundColor: theme.backgroundElevated,
-                    borderColor: theme.border,
-                    color: theme.text,
-                  },
-                ]}
-              />
-              <View style={styles.claimModalActions}>
-                <ActionPill
-                  label={t('common.cancel')}
-                  variant="secondary"
-                  onPress={() => setClaimOpen(false)}
-                />
-                <ActionPill
-                  label={t('settings.claimSubmit')}
-                  variant="pro"
-                  disabled={claimSubmitting || !claimContact.trim()}
-                  onPress={handleSubmitClaim}
-                />
-              </View>
+
+              {!claimChallenge ? (
+                <>
+                  <Text style={[styles.claimSubtitle, { color: theme.textSecondary }]}>
+                    Para evitar suplantaciones, generaremos un código único que deberás colocar
+                    temporalmente en la bio de tu cuenta oficial (X, Twitch, Liquipedia o Instagram).
+                  </Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {(['x', 'twitch', 'liquipedia', 'instagram'] as const).map((plat) => {
+                      const active = claimPlatform === plat;
+                      return (
+                        <Pressable
+                          key={plat}
+                          onPress={() => setClaimPlatform(plat)}
+                          style={{
+                            paddingHorizontal: 10,
+                            paddingVertical: 6,
+                            borderRadius: 6,
+                            backgroundColor: active ? theme.accent : theme.backgroundElevated,
+                          }}>
+                          <Text
+                            style={{
+                              fontSize: 11,
+                              fontWeight: '700',
+                              color: active ? '#FFFFFF' : theme.textSecondary,
+                            }}>
+                            {plat === 'x'
+                              ? 'X / Twitter'
+                              : plat === 'twitch'
+                                ? 'Twitch'
+                                : plat === 'liquipedia'
+                                  ? 'Liquipedia'
+                                  : 'Instagram'}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  <TextInput
+                    value={claimProofUrl}
+                    onChangeText={setClaimProofUrl}
+                    autoCapitalize="none"
+                    keyboardType="url"
+                    placeholder={
+                      claimPlatform === 'twitch'
+                        ? 'https://twitch.tv/tu_canal'
+                        : claimPlatform === 'liquipedia'
+                          ? 'https://liquipedia.net/...'
+                          : claimPlatform === 'instagram'
+                            ? 'https://instagram.com/tu_usuario'
+                            : 'https://x.com/tu_usuario'
+                    }
+                    placeholderTextColor={theme.textMuted}
+                    style={[
+                      styles.claimInput,
+                      {
+                        backgroundColor: theme.backgroundElevated,
+                        borderColor: theme.border,
+                        color: theme.text,
+                      },
+                    ]}
+                  />
+                  <View style={styles.claimModalActions}>
+                    <ActionPill
+                      label={t('common.cancel')}
+                      variant="secondary"
+                      onPress={() => setClaimOpen(false)}
+                    />
+                    <ActionPill
+                      label={claimSubmitting ? 'Generando...' : 'Generar código seguro'}
+                      variant="pro"
+                      disabled={claimSubmitting || !claimProofUrl.trim()}
+                      onPress={handleStartSecureClaim}
+                    />
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Text style={[styles.claimSubtitle, { color: theme.textSecondary }]}>
+                    Paso 2: pega este código temporalmente en tu bio oficial (ya fue copiado al
+                    portapapeles) y presiona verificar. Si no se detecta al instante, pasa a
+                    revisión manual del desarrollador.
+                  </Text>
+                  <Pressable
+                    onPress={() => Clipboard.setStringAsync(claimChallenge.code)}
+                    style={{
+                      padding: 12,
+                      borderRadius: 8,
+                      backgroundColor: theme.backgroundElevated,
+                      alignItems: 'center',
+                    }}>
+                    <Text
+                      style={{
+                        fontSize: 22,
+                        fontWeight: '800',
+                        letterSpacing: 2,
+                        color: theme.accent,
+                      }}>
+                      {claimChallenge.code}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: theme.textMuted, marginTop: 2 }}>
+                      Toca para volver a copiar
+                    </Text>
+                  </Pressable>
+                  <View style={styles.claimModalActions}>
+                    <ActionPill
+                      label="Cerrar"
+                      variant="secondary"
+                      onPress={() => {
+                        setClaimOpen(false);
+                        setClaimChallenge(null);
+                      }}
+                    />
+                    <ActionPill
+                      label={claimSubmitting ? 'Verificando...' : 'Verificar bio ahora'}
+                      variant="pro"
+                      disabled={claimSubmitting}
+                      onPress={handleVerifyClaimBio}
+                    />
+                  </View>
+                </>
+              )}
             </View>
           </View>
         </Modal>
