@@ -23,6 +23,7 @@ import { AppIcon } from '@/components/athetiks/app-icon';
 import { PlayerAvatar, TeamCrest } from '@/components/athetiks/team-crest';
 import { ActionPill, ProBadge } from '@/components/athetiks/ui-primitives';
 import { LinkedAccountsCard } from '@/components/scrims/linked-accounts-card';
+import { getGameCoverArtUrl } from '@/constants/game-covers';
 import { DisplayFont, getGameAccentColor, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/providers/auth-provider';
@@ -383,7 +384,8 @@ export function OnboardingFlow() {
       <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
         <KeyboardAvoidingView
           style={{ flex: 1 }}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          behavior="padding"
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 24}>
           {/* Top Bar */}
           <View style={styles.topBar}>
             {step === 'welcome' ? (
@@ -399,7 +401,7 @@ export function OnboardingFlow() {
                   color={theme.text}
                 />
                 <Text style={[styles.backText, { color: theme.textSecondary }]}>
-                  {step}/5
+                  {step}/6
                 </Text>
               </Pressable>
             )}
@@ -420,12 +422,25 @@ export function OnboardingFlow() {
                 </Text>
               </Pressable>
 
-              {step !== 'welcome' && step !== 5 ? (
+              {typeof step === 'number' && step >= 1 && step <= 6 ? (
                 <Pressable
-                  onPress={() => setStep((step + 1) as WizardStep)}
+                  disabled={finishing}
+                  onPress={() => {
+                    if (step >= 6) {
+                      void finalizeOnboarding(notificationsRequested);
+                    } else {
+                      setStep((step + 1) as WizardStep);
+                    }
+                  }}
                   hitSlop={10}>
                   <Text style={[styles.skipText, { color: theme.textMuted }]}>
-                    {isEn ? 'Skip' : 'Omitir'}
+                    {step === 6
+                      ? isEn
+                        ? 'Done'
+                        : 'Finalizar'
+                      : isEn
+                        ? 'Skip'
+                        : 'Omitir'}
                   </Text>
                 </Pressable>
               ) : null}
@@ -880,6 +895,7 @@ export function OnboardingFlow() {
                         {filteredGames.featured.map((game) => {
                           const selected = selectedGameSlugs.includes(game.slug);
                           const color = getGameAccentColor(game.slug);
+                          const coverUrl = getGameCoverArtUrl(game.slug);
                           return (
                             <Pressable
                               key={game.slug}
@@ -887,17 +903,39 @@ export function OnboardingFlow() {
                                 toggleSelection(selectedGameSlugs, game.slug, setSelectedGameSlugs)
                               }
                               style={[
-                                styles.gameTile,
+                                styles.gamePosterTile,
                                 {
-                                  backgroundColor: selected
-                                    ? theme.accentSoft
-                                    : theme.backgroundCard,
+                                  backgroundColor: theme.backgroundCard,
                                   borderColor: selected ? theme.accent : theme.border,
                                 },
                               ]}>
-                              <View style={[styles.gameDot, { backgroundColor: color }]} />
+                              {coverUrl ? (
+                                <Image
+                                  source={{ uri: coverUrl }}
+                                  style={styles.fillAbs}
+                                  contentFit="cover"
+                                  transition={180}
+                                />
+                              ) : (
+                                <View
+                                  style={[
+                                    styles.fillAbs,
+                                    { backgroundColor: `${color}28` },
+                                  ]}
+                                />
+                              )}
+                              <View style={styles.gamePosterScrim} />
+                              {selected ? (
+                                <View
+                                  style={[
+                                    styles.posterCheckBadge,
+                                    { backgroundColor: theme.accent },
+                                  ]}>
+                                  <Text style={styles.posterCheckText}>✓</Text>
+                                </View>
+                              ) : null}
                               <Text
-                                style={[styles.gameTileText, { color: theme.text }]}
+                                style={[styles.gamePosterTitle, { color: '#FFFFFF' }]}
                                 numberOfLines={2}>
                                 {game.full_name}
                               </Text>
@@ -919,6 +957,7 @@ export function OnboardingFlow() {
                         {filteredGames.more.map((game) => {
                           const selected = selectedGameSlugs.includes(game.slug);
                           const color = getGameAccentColor(game.slug);
+                          const coverUrl = getGameCoverArtUrl(game.slug);
                           return (
                             <Pressable
                               key={game.slug}
@@ -926,17 +965,39 @@ export function OnboardingFlow() {
                                 toggleSelection(selectedGameSlugs, game.slug, setSelectedGameSlugs)
                               }
                               style={[
-                                styles.gameTile,
+                                styles.gamePosterTile,
                                 {
-                                  backgroundColor: selected
-                                    ? theme.accentSoft
-                                    : theme.backgroundCard,
+                                  backgroundColor: theme.backgroundCard,
                                   borderColor: selected ? theme.accent : theme.border,
                                 },
                               ]}>
-                              <View style={[styles.gameDot, { backgroundColor: color }]} />
+                              {coverUrl ? (
+                                <Image
+                                  source={{ uri: coverUrl }}
+                                  style={styles.fillAbs}
+                                  contentFit="cover"
+                                  transition={180}
+                                />
+                              ) : (
+                                <View
+                                  style={[
+                                    styles.fillAbs,
+                                    { backgroundColor: `${color}28` },
+                                  ]}
+                                />
+                              )}
+                              <View style={styles.gamePosterScrim} />
+                              {selected ? (
+                                <View
+                                  style={[
+                                    styles.posterCheckBadge,
+                                    { backgroundColor: theme.accent },
+                                  ]}>
+                                  <Text style={styles.posterCheckText}>✓</Text>
+                                </View>
+                              ) : null}
                               <Text
-                                style={[styles.gameTileText, { color: theme.text }]}
+                                style={[styles.gamePosterTitle, { color: '#FFFFFF' }]}
                                 numberOfLines={2}>
                                 {game.full_name}
                               </Text>
@@ -1623,6 +1684,35 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
   },
+  gamePosterTile: {
+    width: '31.4%',
+    aspectRatio: 0.75,
+    borderRadius: Radius.md,
+    borderWidth: 1.5,
+    overflow: 'hidden',
+    justifyContent: 'flex-end',
+    padding: 8,
+  },
+  gamePosterScrim: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: '58%',
+    backgroundColor: 'rgba(8, 10, 14, 0.72)',
+  },
+  posterCheckBadge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  posterCheckText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
+  gamePosterTitle: { fontSize: 11, fontWeight: '800', lineHeight: 14 },
   gameTile: {
     width: '48.5%',
     flexDirection: 'row',

@@ -537,10 +537,10 @@ export function buildTodayFlagshipMatches() {
     {
       id: 'cat-match-fn-today-1',
       best_of_maps_count: 5,
-      match_status: 'live' as const,
-      home_roster_score: 2,
-      away_roster_score: 1,
-      scheduled_start_timestamp: new Date(now - 35 * 60_000).toISOString(),
+      match_status: 'scheduled' as const,
+      home_roster_score: 0,
+      away_roster_score: 0,
+      scheduled_start_timestamp: new Date(now + 2 * 60 * 60_000).toISOString(),
       stream_web_address: 'https://twitch.tv/fortnite',
       game: { id: 'game-fortnite', slug: 'fortnite', full_name: 'Fortnite' },
       tournament: {
@@ -572,10 +572,10 @@ export function buildTodayFlagshipMatches() {
     {
       id: 'cat-match-r6-today-1',
       best_of_maps_count: 3,
-      match_status: 'live' as const,
-      home_roster_score: 1,
-      away_roster_score: 1,
-      scheduled_start_timestamp: new Date(now - 45 * 60_000).toISOString(),
+      match_status: 'scheduled' as const,
+      home_roster_score: 0,
+      away_roster_score: 0,
+      scheduled_start_timestamp: new Date(now + 4 * 60 * 60_000).toISOString(),
       stream_web_address: 'https://twitch.tv/rainbow6',
       game: { id: 'game-r6', slug: 'rainbow-six-siege', full_name: 'Rainbow Six Siege' },
       tournament: {

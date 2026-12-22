@@ -3,7 +3,9 @@ import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Switch,
@@ -26,16 +28,17 @@ import {
   type GamingAccountProvider,
   type GamingPlatformId,
 } from '@/services/api';
+import { launchOfficialOAuthConnect, type OAuthProviderId } from '@/services/oauth-connect';
 import { openExternalStreamOrApp } from '@/services/stream-links';
 
 const FALLBACK_PROVIDERS: GamingAccountProvider[] = [
+  { id: 'steam', name: 'Steam', games_label: 'Login oficial OpenID · CS2 · Dota 2 · Top 3', placeholder: 'SteamID o URL', supports_auto_stats: true, accent_color: '#38BDF8' },
+  { id: 'discord', name: 'Discord', games_label: 'OAuth 2.0 · Scrims + conexiones verificadas', placeholder: '@tuusuario', supports_auto_stats: false, accent_color: '#818CF8' },
   { id: 'riot', name: 'Riot Games', games_label: 'Valorant · LoL', placeholder: 'TuRiotID#LAN', supports_auto_stats: true, accent_color: '#FF4655' },
-  { id: 'steam', name: 'Steam', games_label: 'CS2 · Dota 2', placeholder: 'SteamID o URL', supports_auto_stats: true, accent_color: '#38BDF8' },
-  { id: 'epic', name: 'Epic / Fortnite', games_label: 'Fortnite · RL', placeholder: 'Epic Display Name', supports_auto_stats: true, accent_color: '#A855F7' },
+  { id: 'epic', name: 'Epic / Fortnite', games_label: 'Fortnite · Rocket League', placeholder: 'Epic Display Name', supports_auto_stats: true, accent_color: '#C084FC' },
   { id: 'battlenet', name: 'Battle.net', games_label: 'Overwatch 2 · CoD', placeholder: 'BattleTag#1234', supports_auto_stats: true, accent_color: '#0EA5E9' },
-  { id: 'xbox', name: 'Xbox Live', games_label: 'Halo · Gears · CoD', placeholder: 'Gamertag', supports_auto_stats: true, accent_color: '#22C55E' },
-  { id: 'playstation', name: 'PlayStation (PSN)', games_label: 'R6 · CoD · EA FC', placeholder: 'PSN Online ID', supports_auto_stats: false, accent_color: '#3B82F6' },
-  { id: 'discord', name: 'Discord', games_label: 'Canales Scrims', placeholder: '@tuusuario', supports_auto_stats: false, accent_color: '#5865F2' },
+  { id: 'xbox', name: 'Xbox Live', games_label: 'Halo · Gears · CoD', placeholder: 'Gamertag', supports_auto_stats: true, accent_color: '#4ADE80' },
+  { id: 'playstation', name: 'PlayStation (PSN)', games_label: 'R6 · CoD · EA FC', placeholder: 'PSN Online ID', supports_auto_stats: false, accent_color: '#60A5FA' },
 ];
 
 const PLATFORM_ABBR: Record<GamingPlatformId, string> = {
@@ -58,6 +61,12 @@ const PLATFORM_OFFICIAL_AUTH_URLS: Record<GamingPlatformId, string> = {
   discord: 'https://discord.com/app',
 };
 
+function isOAuthSupportedPlatform(
+  id: GamingPlatformId,
+): id is Extract<GamingPlatformId, OAuthProviderId> {
+  return id === 'steam' || id === 'discord' || id === 'battlenet';
+}
+
 export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
   const theme = useTheme();
   const { t } = useI18n();
@@ -67,6 +76,7 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
   const [connectingProvider, setConnectingProvider] = useState<GamingAccountProvider | null>(null);
   const [handleInput, setHandleInput] = useState('');
   const [syncing, setSyncing] = useState(false);
+  const [oauthBusyId, setOauthBusyId] = useState<string | null>(null);
 
   const providersQuery = useQuery({
     queryKey: ['gaming-account-providers'],
@@ -77,6 +87,49 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
   const providers = providersQuery.data?.providers ?? FALLBACK_PROVIDERS;
   const linkedMap = new Map((state.linkedAccounts ?? []).map((a) => [a.platform, a]));
   const visibilityMap = state.accountVisibility ?? {};
+
+  async function handleStartConnection(provider: GamingAccountProvider) {
+    // Steam OpenID 2.0 (live today!) + Discord/Battle.net OAuth 2.0 direct login
+    if (isOAuthSupportedPlatform(provider.id)) {
+      try {
+        setOauthBusyId(provider.id);
+        const oauthRes = await launchOfficialOAuthConnect(provider.id);
+
+        if (oauthRes.status === 'connected' && oauthRes.handle) {
+          const { telemetry } = await gamingHubApi.syncGamingAccount({
+            platform: provider.id,
+            handle: oauthRes.handle,
+          });
+          await upsertLinkedAccount({
+            ...telemetry,
+            rank_label: 'Verificada vía Login Oficial',
+          });
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+          Alert.alert(
+            `${provider.name} conectada`,
+            `Sesión verificada como ${oauthRes.handle}.${
+              oauthRes.topGames?.length
+                ? ` Juegos detectados: ${oauthRes.topGames.map((g) => g.name).join(', ')}.`
+                : ''
+            }`,
+          );
+          return;
+        }
+
+        if (oauthRes.status === 'cancelled') {
+          return;
+        }
+
+        // If OAuth client secret not yet configured on server (e.g. Discord/Battle.net),
+        // fall through cleanly to verified profile linking modal
+      } finally {
+        setOauthBusyId(null);
+      }
+    }
+
+    setConnectingProvider(provider);
+    setHandleInput('');
+  }
 
   async function handleConnectSubmit() {
     if (!connectingProvider || handleInput.trim().length < 2) return;
@@ -105,7 +158,7 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
         </Text>
         {!compact ? (
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-            Conecta tus cuentas reales para analizar tu Top 3 de juegos y elige cuáles mostrar como logo en tu perfil.
+            Steam inicia sesión oficial por OpenID al instante; para otras plataformas confirma tu ID y elige qué logos mostrar en tu perfil.
           </Text>
         ) : null}
       </View>
@@ -114,6 +167,7 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
         {providers.map((provider, idx) => {
           const linked = linkedMap.get(provider.id);
           const isVisibleOnProfile = visibilityMap[provider.id] !== false;
+          const isBusy = oauthBusyId === provider.id;
           return (
             <View key={provider.id}>
               {idx > 0 ? <HairlineDivider /> : null}
@@ -123,8 +177,8 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
                     style={[
                       styles.platformBadge,
                       {
-                        backgroundColor: `${provider.accent_color}22`,
-                        borderColor: `${provider.accent_color}66`,
+                        backgroundColor: `${provider.accent_color}1C`,
+                        borderColor: `${provider.accent_color}55`,
                       },
                     ]}>
                     <Text style={[styles.platformBadgeText, { color: provider.accent_color }]}>
@@ -142,7 +196,11 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
                       ) : null}
                     </View>
                     <Text style={[styles.providerSub, { color: theme.textMuted }]} numberOfLines={1}>
-                      {linked ? `${linked.handle} · ${linked.rank_label}` : provider.games_label}
+                      {linked
+                        ? `${linked.handle} · ${linked.rank_label}`
+                        : provider.id === 'steam'
+                          ? 'Inicio de sesión oficial (OpenID 2.0)'
+                          : provider.games_label}
                     </Text>
                   </View>
 
@@ -162,16 +220,18 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
                     </Pressable>
                   ) : (
                     <Pressable
-                      onPress={() => {
-                        setConnectingProvider(provider);
-                        setHandleInput('');
-                      }}
+                      disabled={isBusy}
+                      onPress={() => handleStartConnection(provider)}
                       style={[
                         styles.actionBtn,
                         { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder },
                       ]}>
                       <Text style={[styles.actionBtnText, { color: theme.accentBright }]}>
-                        {t('scrims.connectAccount')}
+                        {isBusy
+                          ? 'Abriendo...'
+                          : provider.id === 'steam'
+                            ? 'Iniciar sesión'
+                            : t('scrims.connectAccount')}
                       </Text>
                     </Pressable>
                   )}
@@ -195,13 +255,16 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
         })}
       </View>
 
-      {/* Connect Official Account Modal */}
+      {/* Connect Account Modal with KeyboardAvoidingView */}
       <Modal
         visible={Boolean(connectingProvider)}
         transparent
         animationType="fade"
         onRequestClose={() => setConnectingProvider(null)}>
-        <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior="padding"
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 12}>
           <View
             style={[
               styles.modalCard,
@@ -211,13 +274,14 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
               Conectar {connectingProvider?.name}
             </Text>
             <Text style={[styles.modalSub, { color: theme.textSecondary }]}>
-              Abre primero tu cuenta oficial de {connectingProvider?.name} para confirmar tu ID real
-              y vincularlo con tus juegos más jugados.
+              {connectingProvider?.id === 'discord'
+                ? 'Cuando agregues DISCORD_CLIENT_ID y SECRET en Cloudflare, el login OAuth 2.0 será automático (e importará Steam, Riot, Xbox, PSN y Twitch). Mientras tanto puedes vincular tu usuario aquí:'
+                : `Abre tu cuenta oficial de ${connectingProvider?.name} para confirmar tu ID real y vincularla a tu perfil.`}
             </Text>
 
             {connectingProvider ? (
               <ActionPill
-                label={`Abrir cuenta oficial de ${connectingProvider.name}`}
+                label={`Abrir portal oficial de ${connectingProvider.name}`}
                 variant="secondary"
                 onPress={() =>
                   openExternalStreamOrApp(PLATFORM_OFFICIAL_AUTH_URLS[connectingProvider.id])
@@ -249,13 +313,13 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
                 onPress={() => setConnectingProvider(null)}
               />
               <ActionPill
-                label={syncing ? 'Analizando...' : 'Vincular y analizar'}
+                label={syncing ? 'Vinculando...' : 'Vincular cuenta'}
                 disabled={syncing || handleInput.trim().length < 2}
                 onPress={handleConnectSubmit}
               />
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </AthetiksCard>
   );
@@ -272,7 +336,7 @@ const styles = StyleSheet.create({
   platformBadge: {
     width: 44,
     height: 30,
-    borderRadius: 6,
+    borderRadius: 8,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -298,7 +362,7 @@ const styles = StyleSheet.create({
   visibilityLabel: { fontSize: 12, fontWeight: '500' },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.8)',
+    backgroundColor: 'rgba(0,0,0,0.82)',
     justifyContent: 'center',
     padding: Spacing.four,
   },

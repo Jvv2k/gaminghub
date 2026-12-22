@@ -6,7 +6,9 @@ import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   Share,
@@ -259,7 +261,13 @@ export function ScrimRoomModal({
           </View>
         </View>
 
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior="padding"
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 24}>
+        <ScrollView
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: 140 }]}
+          keyboardShouldPersistTaps="handled">
           {/* Matchup Hero */}
           <AthetiksCard highlighted style={styles.heroCard}>
             <View style={styles.rowBetween}>
@@ -726,6 +734,7 @@ export function ScrimRoomModal({
             />
           </AthetiksCard>
         </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
   );

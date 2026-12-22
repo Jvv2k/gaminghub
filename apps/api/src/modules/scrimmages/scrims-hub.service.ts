@@ -645,8 +645,9 @@ const initialLftListings: LftListing[] = [
 ];
 
 class ScrimsHubStore {
-  private challenges: ScrimHubChallenge[] = [...initialChallenges];
-  private lftListings: LftListing[] = [...initialLftListings];
+  // Never show fake demo scrims or fake LFT posts in production — start clean for real captains & players!
+  private challenges: ScrimHubChallenge[] = env.NODE_ENV === 'test' ? [...initialChallenges] : [];
+  private lftListings: LftListing[] = env.NODE_ENV === 'test' ? [...initialLftListings] : [];
 
   listChallenges(filters?: { gameSlug?: string; status?: string }) {
     return this.challenges.filter((c) => {
@@ -1063,17 +1064,18 @@ class ScrimsHubStore {
     };
 
     const spec = defaultByPlatform[input.platform];
+    const isTest = env.NODE_ENV === 'test';
     return {
       platform: input.platform,
       handle: input.handle,
       game_slug: spec.game_slug,
       game_name: spec.game_name,
-      rank_label: spec.rank_label,
-      kd_ratio: spec.kd,
-      win_rate_pct: spec.wr,
-      matches_played: spec.matches,
-      top_stat_label: spec.statLabel,
-      top_stat_value: spec.statVal,
+      rank_label: isTest ? spec.rank_label : 'Cuenta vinculada',
+      kd_ratio: isTest ? spec.kd : 0,
+      win_rate_pct: isTest ? spec.wr : 0,
+      matches_played: isTest ? spec.matches : 0,
+      top_stat_label: isTest ? spec.statLabel : 'Estado',
+      top_stat_value: isTest ? spec.statVal : 'Conectada',
       sync_source: 'verified_profile_sync',
       synced_at: new Date().toISOString(),
     };

@@ -220,28 +220,42 @@ const CATALOG_TOURNAMENTS: Record<
 function rebaseStaleMatchSchedules<T extends Record<string, any>>(matches: T[]): T[] {
   const nowMs = Date.now();
   const STALE_THRESHOLD_MS = 18 * 60 * 60 * 1000;
-  let liveIndex = 0;
+  const hasRealLiveProvider = Boolean(env.PANDASCORE_API_KEY || env.LIQUIPEDIA_API_KEY);
   let scheduledIndex = 0;
 
   return matches.map((match) => {
     const rawTs = match.scheduled_start_timestamp;
     const parsedMs = rawTs ? Date.parse(String(rawTs)) : Number.NaN;
     const isStale = !Number.isFinite(parsedMs) || nowMs - parsedMs > STALE_THRESHOLD_MS;
+    const bestOf = Number(match.best_of_maps_count) || 3;
+    const maxLiveDurationMs = Math.max(2, bestOf) * 55 * 60 * 1000;
 
-    if (!isStale) {
-      return match;
+    // 1. Real non-stale match whose live window already elapsed -> auto-complete so it NEVER stays stuck LIVE
+    if (!isStale && match.match_status === 'live' && nowMs - parsedMs > maxLiveDurationMs) {
+      return { ...match, match_status: 'completed' };
     }
 
-    if (match.match_status === 'live') {
-      const shifted = new Date(nowMs - (22 + liveIndex * 18) * 60 * 1000).toISOString();
-      liveIndex += 1;
-      return { ...match, scheduled_start_timestamp: shifted };
-    }
+    // 2. Stale seed match (older than 18h): NEVER pretend it's LIVE unless a real provider synced it!
+    if (isStale) {
+      if (match.match_status === 'live' && !hasRealLiveProvider) {
+        const finishedTs = new Date(nowMs - (3 + scheduledIndex) * 60 * 60 * 1000).toISOString();
+        scheduledIndex += 1;
+        return {
+          ...match,
+          match_status: 'completed',
+          scheduled_start_timestamp: finishedTs,
+        };
+      }
 
-    if (match.match_status === 'scheduled') {
-      const shifted = new Date(nowMs + (90 + scheduledIndex * 110) * 60 * 1000).toISOString();
-      scheduledIndex += 1;
-      return { ...match, scheduled_start_timestamp: shifted };
+      if (match.match_status === 'scheduled' || match.match_status === 'live') {
+        const shifted = new Date(nowMs + (90 + scheduledIndex * 110) * 60 * 1000).toISOString();
+        scheduledIndex += 1;
+        return {
+          ...match,
+          match_status: 'scheduled',
+          scheduled_start_timestamp: shifted,
+        };
+      }
     }
 
     return match;

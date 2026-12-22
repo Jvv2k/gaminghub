@@ -8,7 +8,9 @@ import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -775,7 +777,10 @@ export function SetupDetailModal({
           transparent
           animationType="fade"
           onRequestClose={() => setClaimOpen(false)}>
-          <View style={styles.claimModalBackdrop}>
+          <KeyboardAvoidingView
+            style={styles.claimModalBackdrop}
+            behavior="padding"
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 24}>
             <View
               style={[
                 styles.claimModalCard,
@@ -907,7 +912,7 @@ export function SetupDetailModal({
                 </>
               )}
             </View>
-          </View>
+          </KeyboardAvoidingView>
         </Modal>
       </SafeAreaView>
     </Modal>

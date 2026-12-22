@@ -5,7 +5,9 @@ import * as Haptics from 'expo-haptics';
 import { useMemo, useState } from 'react';
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -41,12 +43,6 @@ import {
 } from '@/services/api';
 
 type ScrimsMainTab = 'scrims' | 'lft' | 'stats';
-
-const PREVIEW_MAPS = [
-  { map: 'Ascent', matches: 11, winRate: 73 },
-  { map: 'Clubhouse', matches: 8, winRate: 62 },
-  { map: 'Mirage', matches: 6, winRate: 50 },
-];
 
 function countryCodeToFlag(code?: string | null): string {
   if (!code || code.length !== 2) return '🌎';
@@ -616,6 +612,20 @@ export function ScrimmagesScreen() {
                 <Text style={[styles.sectionEyebrow, { color: theme.textSecondary }]}>
                   {t('scrims.openFinderTitle')} ({openChallenges.length})
                 </Text>
+                {openChallenges.length === 0 ? (
+                  <AthetiksCard style={styles.scrimCard}>
+                    <Text style={[styles.hostTeamTitle, { color: theme.text }]}>
+                      Aún no hay scrims abiertas
+                    </Text>
+                    <Text style={[styles.notesText, { color: theme.textSecondary }]}>
+                      Publica el primer reto competitivo para tu equipo con mapa veto y canal automático de Discord.
+                    </Text>
+                    <ActionPill
+                      label={`+ ${t('scrims.postScrim')}`}
+                      onPress={() => setPostScrimOpen(true)}
+                    />
+                  </AthetiksCard>
+                ) : null}
                 {openChallenges.map((item) => (
                   <AthetiksCard key={item.id} style={styles.scrimCard}>
                     <View style={styles.rowBetween}>
@@ -706,6 +716,21 @@ export function ScrimmagesScreen() {
                 );
               })}
             </View>
+
+            {lftListings.length === 0 ? (
+              <AthetiksCard style={styles.scrimCard}>
+                <Text style={[styles.hostTeamTitle, { color: theme.text }]}>
+                  Sin anuncios de Busco Equipo todavía
+                </Text>
+                <Text style={[styles.notesText, { color: theme.textSecondary }]}>
+                  Publica tu perfil de jugador (LFT) o la vacante de tu equipo (LFP) con tu rango, rol y Discord real.
+                </Text>
+                <ActionPill
+                  label={`+ ${t('scrims.postLft')}`}
+                  onPress={() => setPostLftOpen(true)}
+                />
+              </AthetiksCard>
+            ) : null}
 
             {lftListings.map((item) => {
               const isLft = item.kind === 'lft';
@@ -858,28 +883,18 @@ export function ScrimmagesScreen() {
             ) : (
               <AthetiksCard style={styles.scrimCard}>
                 <Text style={[styles.hostTeamTitle, { color: theme.text }]}>
-                  {t('scrims.byMap')}
+                  Sin telemetría de scrims todavía
                 </Text>
-                {PREVIEW_MAPS.map((m) => (
-                  <View key={m.map} style={styles.mapBarBlock}>
-                    <View style={styles.rowBetween}>
-                      <Text style={[styles.mapBarLabel, { color: theme.text }]}>
-                        {m.map} ({m.matches})
-                      </Text>
-                      <Text style={[styles.mapBarPct, { color: theme.accentBright }]}>
-                        {m.winRate}%
-                      </Text>
-                    </View>
-                    <View style={[styles.barTrack, { backgroundColor: theme.backgroundElevated }]}>
-                      <View
-                        style={[
-                          styles.barFill,
-                          { width: `${m.winRate}%`, backgroundColor: theme.accent },
-                        ]}
-                      />
-                    </View>
-                  </View>
-                ))}
+                <Text style={[styles.notesText, { color: theme.textSecondary }]}>
+                  Cuando juegues y registres tus primeras scrims o sincronices tu cuenta oficial arriba, aquí verás tu winrate real por mapa y tu historial.
+                </Text>
+                {accessToken ? (
+                  <ActionPill
+                    label={`+ ${t('common.register')}`}
+                    variant="secondary"
+                    onPress={() => setLogOpen(true)}
+                  />
+                ) : null}
               </AthetiksCard>
             )}
           </View>
@@ -905,7 +920,13 @@ export function ScrimmagesScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => setMyTeamOpen(false)}>
         <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
-          <ScrollView contentContainerStyle={styles.modalContent}>
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior="padding"
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 24}>
+          <ScrollView
+            contentContainerStyle={[styles.modalContent, { paddingBottom: 140 }]}
+            keyboardShouldPersistTaps="handled">
             <View style={styles.rowBetween}>
               <Text style={[styles.modalTitle, { color: theme.text }]}>
                 {t('scrims.myTeamTitle')}
@@ -1009,6 +1030,7 @@ export function ScrimmagesScreen() {
               }}
             />
           </ScrollView>
+          </KeyboardAvoidingView>
         </SafeAreaView>
       </Modal>
 
@@ -1019,7 +1041,13 @@ export function ScrimmagesScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => setPostScrimOpen(false)}>
         <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
-          <ScrollView contentContainerStyle={styles.modalContent}>
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior="padding"
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 24}>
+          <ScrollView
+            contentContainerStyle={[styles.modalContent, { paddingBottom: 140 }]}
+            keyboardShouldPersistTaps="handled">
             <View style={styles.rowBetween}>
               <Text style={[styles.modalTitle, { color: theme.text }]}>
                 {t('scrims.postScrim')}
@@ -1144,6 +1172,7 @@ export function ScrimmagesScreen() {
               onPress={() => createChallengeMutation.mutate()}
             />
           </ScrollView>
+          </KeyboardAvoidingView>
         </SafeAreaView>
       </Modal>
 
@@ -1154,7 +1183,13 @@ export function ScrimmagesScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => setPostLftOpen(false)}>
         <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
-          <ScrollView contentContainerStyle={styles.modalContent}>
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior="padding"
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 24}>
+          <ScrollView
+            contentContainerStyle={[styles.modalContent, { paddingBottom: 140 }]}
+            keyboardShouldPersistTaps="handled">
             <View style={styles.rowBetween}>
               <Text style={[styles.modalTitle, { color: theme.text }]}>
                 {t('scrims.postLft')}
@@ -1278,6 +1313,7 @@ export function ScrimmagesScreen() {
               onPress={() => createLftMutation.mutate()}
             />
           </ScrollView>
+          </KeyboardAvoidingView>
         </SafeAreaView>
       </Modal>
 
@@ -1288,7 +1324,13 @@ export function ScrimmagesScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => setLogOpen(false)}>
         <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
-          <ScrollView contentContainerStyle={styles.modalContent}>
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior="padding"
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 24}>
+          <ScrollView
+            contentContainerStyle={[styles.modalContent, { paddingBottom: 140 }]}
+            keyboardShouldPersistTaps="handled">
             <View style={styles.rowBetween}>
               <Text style={[styles.modalTitle, { color: theme.text }]}>
                 {t('common.register')}
@@ -1394,6 +1436,7 @@ export function ScrimmagesScreen() {
               onPress={() => createScrimmageMutation.mutate()}
             />
           </ScrollView>
+          </KeyboardAvoidingView>
         </SafeAreaView>
       </Modal>
     </SafeAreaView>

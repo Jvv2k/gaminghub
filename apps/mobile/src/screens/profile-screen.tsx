@@ -22,6 +22,7 @@ import { ProPaywallModal } from '@/components/athetiks/pro-paywall-modal';
 import { ActionPill, StatStrip } from '@/components/athetiks/ui-primitives';
 import { AppSettingsModal } from '@/components/profile/app-settings-modal';
 import { WidgetsAndNotificationsModal } from '@/components/profile/widgets-notifications-modal';
+import { getGameCoverArtUrl } from '@/constants/game-covers';
 import { DisplayFont, getGameAccentColor, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/providers/auth-provider';
@@ -68,36 +69,35 @@ const PLATFORM_META: Record<
   epic: {
     label: 'Epic',
     abbr: 'EPIC',
-    color: '#A855F7',
+    color: '#C084FC',
     games: ['fortnite', 'rocket-league'],
     buildUrl: (h) => `https://fortnitetracker.com/profile/all/${encodeURIComponent(h)}`,
   },
   battlenet: {
     label: 'Battle.net',
     abbr: 'BNET',
-    color: '#0EA5E9',
+    color: '#38BDF8',
     games: ['overwatch-2', 'call-of-duty', 'starcraft-2', 'hearthstone'],
-    buildUrl: (h) =>
-      `https://overwatch.blizzard.com/en-us/search/?q=${encodeURIComponent(h)}`,
+    buildUrl: (h) => `https://overwatch.blizzard.com/en-us/search/?q=${encodeURIComponent(h)}`,
   },
   xbox: {
     label: 'Xbox',
     abbr: 'XBX',
-    color: '#30D158',
+    color: '#4ADE80',
     games: ['halo-infinite', 'gears-of-war-e-day', 'call-of-duty'],
     buildUrl: (h) => `https://www.xbox.com/play/user/${encodeURIComponent(h)}`,
   },
   playstation: {
     label: 'PSN',
     abbr: 'PSN',
-    color: '#3B82F6',
+    color: '#60A5FA',
     games: ['rainbow-six-siege', 'ea-sports-fc', 'call-of-duty'],
     buildUrl: (h) => `https://psnprofiles.com/${encodeURIComponent(h)}`,
   },
   discord: {
     label: 'Discord',
     abbr: 'DSC',
-    color: '#5865F2',
+    color: '#818CF8',
     games: [],
     buildUrl: () => null,
   },
@@ -109,53 +109,20 @@ function countryCodeToFlag(code?: string | null): string {
   return String.fromCodePoint(...[...upper].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
 }
 
-function getBadgeStyle(
-  badge: ProfileStatusBadge,
-  theme: ReturnType<typeof useTheme>,
-) {
+function getRefinedBadgeMeta(badge: ProfileStatusBadge) {
   switch (badge) {
     case 'developer':
-      return {
-        label: 'Desarrollador',
-        bg: theme.accent,
-        fg: '#000000',
-        icon: { ios: 'checkmark.seal.fill', android: 'verified', web: 'verified' } as const,
-      };
+      return { label: 'Desarrollador', accent: '#FF5500' };
     case 'pro_player':
-      return {
-        label: 'Pro Player',
-        bg: theme.text,
-        fg: '#000000',
-        icon: { ios: 'checkmark.seal.fill', android: 'verified', web: 'verified' } as const,
-      };
+      return { label: 'Pro Player', accent: '#F5F7FA' };
     case 'partner':
-      return {
-        label: 'Partner',
-        bg: '#A855F7',
-        fg: '#FFFFFF',
-        icon: { ios: 'sparkles', android: 'workspace_premium', web: 'workspace_premium' } as const,
-      };
+      return { label: 'Partner', accent: '#C084FC' };
     case 'streamer':
-      return {
-        label: 'Streamer',
-        bg: '#9146FF',
-        fg: '#FFFFFF',
-        icon: { ios: 'dot.radiowaves.left.and.right', android: 'live_tv', web: 'live_tv' } as const,
-      };
+      return { label: 'Streamer', accent: '#A78BFA' };
     case 'pro_member':
-      return {
-        label: 'Pro',
-        bg: theme.pro,
-        fg: '#000000',
-        icon: { ios: 'star.fill', android: 'star', web: 'star' } as const,
-      };
+      return { label: 'Pro', accent: '#FBBF24' };
     default:
-      return {
-        label: 'Competitivo',
-        bg: theme.backgroundElevated,
-        fg: theme.text,
-        icon: { ios: 'shield.fill', android: 'shield', web: 'shield' } as const,
-      };
+      return { label: 'Competitivo', accent: '#9AA1AE' };
   }
 }
 
@@ -203,7 +170,6 @@ export function ProfileScreen() {
   });
 
   const profile = profileQuery.data?.profile;
-  // Developer automatically receives full Pro benefits (unlimited setups, Coach IA, GIF avatar & banner)
   const isPro = Boolean(profileQuery.data?.entitlements.has_active_pro_membership) || isDeveloper;
   const draft = onboardingState.profileDraft;
   const games = gamesQuery.data?.games ?? [];
@@ -243,7 +209,6 @@ export function ProfileScreen() {
   async function handlePickMedia(slot: ProfileMediaSlot) {
     if (visitorPreview) return;
     try {
-      // Uses allowsEditing: false so animated GIFs keep all frames for both Avatar and Banner!
       const picked = await pickProfileMediaFromLibrary(slot);
       if (!picked) return;
 
@@ -287,7 +252,6 @@ export function ProfileScreen() {
       slug: 'overwatch-2',
       full_name: 'Overwatch 2',
     };
-  const gameAccent = getGameAccentColor(primaryGame.slug);
 
   const avatarUri = profile?.avatar_image_address || draft.avatarUri;
   const bannerUri = profile?.cover_banner_image_address || draft.bannerUri;
@@ -298,8 +262,8 @@ export function ProfileScreen() {
     if (draft.secondaryBadge && draft.secondaryBadge !== primary) {
       list.push(draft.secondaryBadge);
     }
-    return list.map((b) => ({ key: b, ...getBadgeStyle(b, theme) }));
-  }, [draft.profileBadge, draft.secondaryBadge, theme]);
+    return list.map((b) => ({ key: b, ...getRefinedBadgeMeta(b) }));
+  }, [draft.profileBadge, draft.secondaryBadge]);
 
   const linkedAccounts = onboardingState.linkedAccounts ?? [];
   const visibilityMap = onboardingState.accountVisibility ?? {};
@@ -323,7 +287,6 @@ export function ProfileScreen() {
       .filter((g): g is NonNullable<typeof g> => Boolean(g));
   }, [games, onboardingState.favoriteGameSlugs]);
 
-  // Real K/D & Winrate tied to Primary Game or real recorded scrims — ZERO fake numbers!
   const primaryGameStats = useMemo(() => {
     const matchingAccount = linkedAccounts.find(
       (a) =>
@@ -335,6 +298,7 @@ export function ProfileScreen() {
         hasRealStats: true,
         kd: matchingAccount.kd_ratio.toFixed(2),
         winRate: `${Math.round(matchingAccount.win_rate_pct)}%`,
+        matches: `${matchingAccount.matches_played}`,
         sourceLabel: `${primaryGame.full_name} · ${PLATFORM_META[matchingAccount.platform].label}`,
       };
     }
@@ -350,6 +314,7 @@ export function ProfileScreen() {
           summary.win_rate_percentage !== null && summary.win_rate_percentage !== undefined
             ? `${summary.win_rate_percentage}%`
             : '—',
+        matches: `${summary.total_matches_count}`,
         sourceLabel: `${summary.total_matches_count} scrims registradas`,
       };
     }
@@ -358,7 +323,8 @@ export function ProfileScreen() {
       hasRealStats: false,
       kd: '—',
       winRate: '—',
-      sourceLabel: `Sin partidas registradas en ${primaryGame.full_name}`,
+      matches: '0',
+      sourceLabel: `Sin partidas en ${primaryGame.full_name}`,
     };
   }, [linkedAccounts, primaryGame.slug, primaryGame.full_name, statsQuery.data?.summary]);
 
@@ -394,10 +360,10 @@ export function ProfileScreen() {
       buildUrl: (h: string) => string | null;
     }> = [
       { id: 'x', abbr: 'X', label: 'X', color: '#E5E7EB', buildUrl: (h) => `https://x.com/${encodeURIComponent(h.replace(/^@/, ''))}` },
-      { id: 'instagram', abbr: 'IG', label: 'Instagram', color: '#E1306C', buildUrl: (h) => `https://instagram.com/${encodeURIComponent(h.replace(/^@/, ''))}` },
-      { id: 'twitch', abbr: 'TW', label: 'Twitch', color: '#9146FF', buildUrl: (h) => `https://twitch.tv/${encodeURIComponent(h.replace(/^@/, ''))}` },
-      { id: 'youtube', abbr: 'YT', label: 'YouTube', color: '#FF0000', buildUrl: (h) => `https://youtube.com/@${encodeURIComponent(h.replace(/^@/, ''))}` },
-      { id: 'discord', abbr: 'DSC', label: 'Discord', color: '#5865F2', buildUrl: () => null },
+      { id: 'instagram', abbr: 'IG', label: 'Instagram', color: '#F472B6', buildUrl: (h) => `https://instagram.com/${encodeURIComponent(h.replace(/^@/, ''))}` },
+      { id: 'twitch', abbr: 'TW', label: 'Twitch', color: '#A78BFA', buildUrl: (h) => `https://twitch.tv/${encodeURIComponent(h.replace(/^@/, ''))}` },
+      { id: 'youtube', abbr: 'YT', label: 'YouTube', color: '#F87171', buildUrl: (h) => `https://youtube.com/@${encodeURIComponent(h.replace(/^@/, ''))}` },
+      { id: 'discord', abbr: 'DSC', label: 'Discord', color: '#818CF8', buildUrl: () => null },
     ];
 
     for (const s of socialDefs) {
@@ -455,32 +421,24 @@ export function ProfileScreen() {
     Haptics.selectionAsync().catch(() => {});
   }
 
-  const statItems = [
-    { label: `K/D`, value: primaryGameStats.kd, tone: 'neutral' as const },
-    { label: 'Win Rate', value: primaryGameStats.winRate, tone: primaryGameStats.hasRealStats ? ('accent' as const) : ('neutral' as const) },
-    { label: 'Cuentas', value: `${linkedAccounts.length}`, tone: 'neutral' as const },
-    { label: 'Racha', value: `${coachProgress?.streakDays ?? 0}d`, tone: 'neutral' as const },
-  ];
-
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]} edges={['top']}>
+    <SafeAreaView style={[styles.container, { backgroundColor: '#000000' }]} edges={['top']}>
       {visitorPreview ? (
         <Pressable
           onPress={() => setVisitorPreview(false)}
-          style={[styles.previewBanner, { backgroundColor: theme.backgroundElevated, borderBottomColor: theme.separator }]}>
+          style={styles.previewBanner}>
           <AppIcon
             name={{ ios: 'eye.fill', android: 'visibility', web: 'visibility' }}
             size={14}
             color={theme.accent}
           />
-          <Text style={[styles.previewBannerText, { color: theme.text }]}>
-            {t('profile.exitPreview')}
-          </Text>
+          <Text style={styles.previewBannerText}>{t('profile.exitPreview')}</Text>
         </Pressable>
       ) : null}
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={profileQuery.isRefetching}
@@ -488,10 +446,10 @@ export function ProfileScreen() {
               if (accessToken) profileQuery.refetch();
               gamesQuery.refetch();
             }}
-            tintColor={theme.text}
+            tintColor="#FFFFFF"
           />
         }>
-        {/* A. FULL-BLEED EDITORIAL BANNER (supports static & animated GIF) */}
+        {/* EDITORIAL FULL-BLEED BANNER */}
         <Pressable
           onPress={() => !visitorPreview && handlePickMedia('cover_banner')}
           style={styles.bannerWrap}>
@@ -500,7 +458,8 @@ export function ProfileScreen() {
             style={styles.bannerImg}
             contentFit="cover"
           />
-          <View style={styles.bannerBottomVeil} />
+          <View style={styles.bannerShadeTop} />
+          <View style={styles.bannerShadeBottom} />
 
           <View style={styles.bannerTopRight}>
             <Pressable
@@ -511,11 +470,11 @@ export function ProfileScreen() {
               accessibilityLabel={t('profile.visitorPreview')}
               style={[
                 styles.circleActionBtn,
-                visitorPreview && { backgroundColor: theme.accent },
+                visitorPreview && { backgroundColor: theme.accent, borderColor: theme.accent },
               ]}>
               <AppIcon
                 name={{ ios: 'eye.fill', android: 'visibility', web: 'visibility' }}
-                size={18}
+                size={17}
                 color={visitorPreview ? '#000000' : '#FFFFFF'}
               />
             </Pressable>
@@ -526,7 +485,7 @@ export function ProfileScreen() {
               style={styles.circleActionBtn}>
               <AppIcon
                 name={{ ios: 'square.and.arrow.up', android: 'share', web: 'share' }}
-                size={18}
+                size={17}
                 color="#FFFFFF"
               />
             </Pressable>
@@ -538,7 +497,7 @@ export function ProfileScreen() {
                 style={styles.circleActionBtn}>
                 <AppIcon
                   name={{ ios: 'gearshape.fill', android: 'settings', web: 'settings' }}
-                  size={18}
+                  size={17}
                   color="#FFFFFF"
                 />
               </Pressable>
@@ -546,239 +505,280 @@ export function ProfileScreen() {
           </View>
         </Pressable>
 
-        {/* B-F, H. CLEAN EDITORIAL IDENTITY BLOCK */}
-        <View style={styles.identityBlock}>
-          <View style={styles.avatarAndBadgeRow}>
+        {/* REDESIGNED CLEAN EDITORIAL IDENTITY */}
+        <View style={styles.identitySection}>
+          <View style={styles.avatarRow}>
             <Pressable
               onPress={() => handlePickMedia('avatar')}
-              style={[
-                styles.avatarFrame,
-                { backgroundColor: theme.backgroundCard, borderColor: theme.background },
-              ]}>
+              style={styles.avatarRing}>
               {avatarUri ? (
                 <Image source={{ uri: avatarUri }} style={styles.avatarImg} contentFit="cover" />
               ) : (
-                <Text style={[styles.avatarInitials, { color: theme.text }]}>
+                <Text style={styles.avatarInitials}>
                   {nickname.slice(0, 2).toUpperCase()}
                 </Text>
               )}
               {!visitorPreview ? (
-                <View style={[styles.avatarCamDot, { backgroundColor: theme.backgroundElevated }]}>
-                  <Text style={styles.gifHintText}>{isPro ? 'GIF' : 'CAM'}</Text>
+                <View style={styles.avatarEditBadge}>
+                  <AppIcon
+                    name={{ ios: 'camera.fill', android: 'photo_camera', web: 'photo_camera' }}
+                    size={11}
+                    color="#FFFFFF"
+                  />
                 </View>
               ) : null}
             </Pressable>
 
-            {/* C. Up to 2 Role Badges (Developer, Pro Player, Partner, Streamer, Pro, Competitive) */}
-            <View style={styles.badgesWrap}>
-              {activeBadges.map((b) => (
-                <View key={b.key} style={[styles.roleBadge, { backgroundColor: b.bg }]}>
-                  <AppIcon name={b.icon} size={13} color={b.fg} />
-                  <Text style={[styles.roleBadgeText, { color: b.fg }]}>{b.label}</Text>
-                </View>
-              ))}
-            </View>
-          </View>
-
-          <View style={styles.nameBaselineRow}>
-            <Text style={[styles.nicknameHero, { color: theme.text }]} numberOfLines={1}>
-              {nickname}
-            </Text>
-            {realName ? (
-              <Text style={[styles.realNameText, { color: theme.textSecondary }]} numberOfLines={1}>
-                {realName}
-              </Text>
+            {!visitorPreview ? (
+              <Pressable
+                onPress={() => setSettingsOpen(true)}
+                style={styles.editProfileBtn}>
+                <Text style={styles.editProfileBtnText}>Editar perfil</Text>
+              </Pressable>
             ) : null}
           </View>
 
-          <View style={styles.metaInlineRow}>
-            <Text style={[styles.metaStrong, { color: theme.text }]}>
+          <Text style={styles.nicknameHero} numberOfLines={1}>
+            {nickname}
+          </Text>
+
+          <View style={styles.identitySubRow}>
+            {realName ? <Text style={styles.identitySubText}>{realName}</Text> : null}
+            <Text style={styles.identityDot}>·</Text>
+            <Text style={styles.identitySubText}>
               {countryCodeToFlag(countryCode)} {countryCode}
             </Text>
             {myTeam?.teamName ? (
               <>
-                <Text style={[styles.metaSep, { color: theme.textMuted }]}>·</Text>
-                <Text style={[styles.metaNormal, { color: theme.textSecondary }]}>
-                  [{myTeam.teamTag}] {myTeam.teamName}
-                </Text>
+                <Text style={styles.identityDot}>·</Text>
+                <Text style={styles.teamHighlight}>{myTeam.teamName}</Text>
               </>
             ) : null}
-            <Text style={[styles.metaSep, { color: theme.textMuted }]}>·</Text>
-            <View style={styles.metaGameWrap}>
-              <View style={[styles.metaGameDot, { backgroundColor: gameAccent }]} />
-              <Text style={[styles.metaStrong, { color: theme.text }]}>
-                {primaryGame.full_name}
-              </Text>
-            </View>
           </View>
 
-          {draft.bio ? (
-            <Text style={[styles.bioText, { color: theme.text }]}>{draft.bio}</Text>
-          ) : null}
+          {/* REFINED DUAL BADGES (Subtle Tinted Borders, Zero Loud Neon Blocks) */}
+          <View style={styles.badgeLine}>
+            {activeBadges.map((b) => (
+              <View
+                key={b.key}
+                style={[
+                  styles.sleekBadge,
+                  { borderColor: `${b.accent}55`, backgroundColor: `${b.accent}14` },
+                ]}>
+                <View style={[styles.sleekBadgeDot, { backgroundColor: b.accent }]} />
+                <Text style={[styles.sleekBadgeText, { color: b.accent }]}>{b.label}</Text>
+              </View>
+            ))}
+          </View>
 
-          {/* COMPACT LOGO STRIP OF VISIBLE CONNECTED ACCOUNTS & SOCIALS (#13) */}
-          <View style={styles.logoStripRow}>
+          {draft.bio ? <Text style={styles.bioCopy}>{draft.bio}</Text> : null}
+
+          {/* CONNECTED ACCOUNTS & SOCIALS SLEEK ICON ROW (#13) */}
+          <View style={styles.accountsDock}>
             {visibleLogoBadges.length === 0 ? (
               !visitorPreview ? (
-                <Pressable onPress={() => setSettingsOpen(true)} style={styles.connectInlineBtn}>
-                  <Text style={[styles.inlineActionText, { color: theme.accentBright }]}>
-                    + Conectar cuentas y redes para mostrar sus logos aquí
-                  </Text>
+                <Pressable onPress={() => setSettingsOpen(true)} style={styles.connectPillBtn}>
+                  <AppIcon
+                    name={{ ios: 'link', android: 'link', web: 'link' }}
+                    size={14}
+                    color={theme.accent}
+                  />
+                  <Text style={styles.connectPillText}>Conectar Steam, Discord o redes</Text>
                 </Pressable>
               ) : null
             ) : (
-              visibleLogoBadges.map((item) => (
-                <Pressable
-                  key={item.key}
-                  onPress={item.onPress}
-                  accessibilityLabel={`${item.label}: ${item.handle}`}
-                  style={[
-                    styles.accountLogoChip,
-                    {
-                      backgroundColor: `${item.color}1F`,
-                      borderColor: `${item.color}66`,
-                    },
-                  ]}>
-                  <Text style={[styles.accountLogoAbbr, { color: item.color }]}>{item.abbr}</Text>
-                </Pressable>
-              ))
+              <>
+                {visibleLogoBadges.map((item) => (
+                  <Pressable
+                    key={item.key}
+                    onPress={item.onPress}
+                    accessibilityLabel={`${item.label}: ${item.handle}`}
+                    style={styles.socialCircleBtn}>
+                    <Text style={[styles.socialCircleAbbr, { color: item.color }]}>
+                      {item.abbr}
+                    </Text>
+                  </Pressable>
+                ))}
+                {!visitorPreview ? (
+                  <Pressable
+                    onPress={() => setSettingsOpen(true)}
+                    style={styles.socialAddCircle}>
+                    <Text style={styles.socialAddPlus}>+</Text>
+                  </Pressable>
+                ) : null}
+              </>
             )}
           </View>
         </View>
 
-        {/* REAL STATS STRIP (NO FAKE DATA!) */}
-        <StatStrip items={statItems} />
-        <View style={[styles.statSourceStrip, { borderBottomColor: theme.separator }]}>
-          <Text style={[styles.statSourceText, { color: theme.textMuted }]}>
-            {primaryGameStats.sourceLabel}
-          </Text>
-          {!primaryGameStats.hasRealStats && !visitorPreview ? (
-            <Pressable onPress={() => setSettingsOpen(true)}>
-              <Text style={[styles.inlineActionText, { color: theme.accentBright }]}>
-                Conectar cuenta
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
-
-        {/* AUTO-ANALYZED TOP 3 MOST PLAYED GAMES (#11) */}
-        <View style={[styles.sectionBlock, { borderBottomColor: theme.separator }]}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={[styles.edgeLabel, { color: theme.textSecondary }]}>
-              Top 3 Juegos Más Jugados (Auto-análisis)
-            </Text>
+        {/* REAL STATS ONLY — NO FAKE NUMBERS (#12) */}
+        {primaryGameStats.hasRealStats ? (
+          <View style={styles.statsBlock}>
+            <StatStrip
+              items={[
+                { label: 'K/D', value: primaryGameStats.kd, tone: 'neutral' },
+                { label: 'Win Rate', value: primaryGameStats.winRate, tone: 'accent' },
+                { label: 'Partidas', value: primaryGameStats.matches, tone: 'neutral' },
+                { label: 'Racha', value: `${coachProgress?.streakDays ?? 0}d`, tone: 'neutral' },
+              ]}
+            />
+            <Text style={styles.statsCaption}>{primaryGameStats.sourceLabel}</Text>
           </View>
-          {topPlayedGames.length === 0 ? (
-            <Pressable
-              onPress={() => !visitorPreview && setSettingsOpen(true)}
-              style={[styles.accountHairlineRow, { borderTopColor: theme.separator }]}>
-              <Text style={[styles.edgeMutedValue, { color: theme.textSecondary }]}>
-                Conecta Steam, Riot, Epic o Battle.net para detectar automáticamente tu Top 3.
-              </Text>
-              <AppIcon
-                name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
-                size={16}
-                color={theme.textMuted}
-              />
-            </Pressable>
-          ) : (
-            topPlayedGames.map((item, idx) => (
-              <View
-                key={item.slug}
-                style={[styles.accountHairlineRow, { borderTopColor: theme.separator }]}>
-                <Text style={[styles.topRankNum, { color: idx === 0 ? theme.accent : theme.textMuted }]}>
-                  #{idx + 1}
-                </Text>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={[styles.accountPlatformName, { color: theme.text }]}>
-                    {item.name}
-                  </Text>
-                  <Text style={[styles.accountSubMeta, { color: theme.textMuted }]}>
-                    {item.activityLabel}
-                  </Text>
-                </View>
-              </View>
-            ))
-          )}
-        </View>
-
-        {/* ACTIVE SETUP ROW */}
-        <Pressable
-          onPress={() => router.push('/settings-hub')}
-          style={({ pressed }) => [
-            styles.edgeRow,
-            { borderBottomColor: theme.separator },
-            pressed && { backgroundColor: theme.backgroundElement },
-          ]}>
-          <View style={{ flex: 1, gap: 3 }}>
-            <Text style={[styles.edgeLabel, { color: theme.textSecondary }]}>
-              {t('profile.activeSetupTitle')}
-            </Text>
-            <Text style={[styles.edgeValue, { color: theme.text }]} numberOfLines={2}>
-              {activeSetup
-                ? `${activeSetup.preset_title} · ${activeSetup.mouse_dots_per_inch ?? '—'} DPI · eDPI ${activeSetup.effective_dots_per_inch ?? '—'}`
-                : t('profile.noSetupHint')}
-            </Text>
-          </View>
-          <AppIcon
-            name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
-            size={16}
-            color={theme.textMuted}
-          />
-        </Pressable>
-
-        {/* FAVORITE GAMES ROW */}
-        <Pressable
-          onPress={() => !visitorPreview && setFavGamesOpen(true)}
-          style={({ pressed }) => [
-            styles.edgeRow,
-            { borderBottomColor: theme.separator },
-            pressed && { backgroundColor: theme.backgroundElement },
-          ]}>
-          <View style={{ flex: 1, gap: 3 }}>
-            <Text style={[styles.edgeLabel, { color: theme.textSecondary }]}>
-              {t('profile.favoriteGamesTitle')} ({favoriteGamesList.length})
-            </Text>
-            <Text style={[styles.edgeValue, { color: theme.text }]} numberOfLines={2}>
-              {favoriteGamesList.map((g) => g.full_name).join('  ·  ')}
-            </Text>
-          </View>
-          {!visitorPreview ? (
-            <Text style={[styles.inlineActionText, { color: theme.textSecondary }]}>
-              {t('profile.editGames')}
-            </Text>
-          ) : null}
-        </Pressable>
-
-        {/* SINGLE CONSOLIDATED APP SETTINGS ROW (Widgets moved inside Settings!) */}
-        {!visitorPreview ? (
-          <Pressable
-            onPress={() => setSettingsOpen(true)}
-            style={({ pressed }) => [
-              styles.edgeRow,
-              { borderBottomColor: theme.separator },
-              pressed && { backgroundColor: theme.backgroundElement },
-            ]}>
+        ) : !visitorPreview ? (
+          <Pressable onPress={() => setSettingsOpen(true)} style={styles.emptyStatsRow}>
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[styles.settingsRowTitle, { color: theme.text }]}>
-                {t('profile.openAppSettings')}
-              </Text>
-              <Text style={[styles.settingsRowSub, { color: theme.textMuted }]}>
-                {isDeveloper
-                  ? 'Perfil · Cuentas y Logos · Equipo · Alertas · Panel Admin Dev · Privacidad'
-                  : 'Perfil · Cuentas y Logos · Equipo · Alertas · Pro · Privacidad'}
+              <Text style={styles.emptyStatsTitle}>Stats de {primaryGame.full_name}</Text>
+              <Text style={styles.emptyStatsSub}>
+                Conecta tu cuenta o registra una scrim para mostrar tu K/D y Winrate reales.
               </Text>
             </View>
             <AppIcon
               name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
               size={16}
-              color={theme.textMuted}
+              color="#676F7D"
+            />
+          </Pressable>
+        ) : null}
+
+        {/* FAVORITE GAMES — 3:4 COVER ART POSTER CAROUSEL (#5) */}
+        <View style={styles.posterSection}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Juegos favoritos</Text>
+            {!visitorPreview ? (
+              <Pressable onPress={() => setFavGamesOpen(true)} hitSlop={8}>
+                <Text style={styles.sectionAction}>Editar</Text>
+              </Pressable>
+            ) : null}
+          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.posterRow}>
+            {favoriteGamesList.map((g) => {
+              const coverUrl = getGameCoverArtUrl(g.slug);
+              const isMain = g.slug === primaryGame.slug;
+              const accent = getGameAccentColor(g.slug);
+              return (
+                <Pressable
+                  key={g.id}
+                  onPress={() => !visitorPreview && setFavGamesOpen(true)}
+                  style={[
+                    styles.posterCard,
+                    isMain && { borderColor: '#FF5500' },
+                  ]}>
+                  {coverUrl ? (
+                    <Image
+                      source={{ uri: coverUrl }}
+                      style={styles.posterImg}
+                      contentFit="cover"
+                      cachePolicy="memory-disk"
+                    />
+                  ) : (
+                    <View style={[styles.posterFallback, { backgroundColor: `${accent}26` }]}>
+                      <Text style={styles.posterFallbackText}>
+                        {g.full_name.slice(0, 3).toUpperCase()}
+                      </Text>
+                    </View>
+                  )}
+                  <View style={styles.posterScrim} />
+                  {isMain ? (
+                    <View style={styles.mainTag}>
+                      <Text style={styles.mainTagText}>MAIN</Text>
+                    </View>
+                  ) : null}
+                  <Text style={styles.posterTitle} numberOfLines={2}>
+                    {g.full_name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+
+        {/* TOP 3 MOST PLAYED GAMES (AUTO-ANALYZED FROM CONNECTED ACCOUNTS, WITH COVERS) */}
+        {topPlayedGames.length > 0 ? (
+          <View style={styles.posterSection}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Top 3 más jugados</Text>
+              <Text style={styles.sectionMeta}>Auto-detectado</Text>
+            </View>
+            <View style={styles.topThreeList}>
+              {topPlayedGames.map((item, idx) => {
+                const coverUrl = getGameCoverArtUrl(item.slug);
+                return (
+                  <View key={item.slug} style={styles.topThreeRow}>
+                    <Text style={[styles.topRankNum, idx === 0 && { color: '#FF5500' }]}>
+                      0{idx + 1}
+                    </Text>
+                    <View style={styles.topThumbWrap}>
+                      {coverUrl ? (
+                        <Image
+                          source={{ uri: coverUrl }}
+                          style={styles.topThumbImg}
+                          contentFit="cover"
+                          cachePolicy="memory-disk"
+                        />
+                      ) : null}
+                    </View>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text style={styles.topGameName}>{item.name}</Text>
+                      <Text style={styles.topGameSub}>{item.activityLabel}</Text>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
+
+        {/* ACTIVE SETUP ROW */}
+        <Pressable
+          onPress={() => router.push('/settings-hub')}
+          style={({ pressed }) => [
+            styles.cleanRow,
+            pressed && { backgroundColor: '#0B0D12' },
+          ]}>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={styles.rowCaption}>Setup activo</Text>
+            <Text style={styles.rowValue} numberOfLines={1}>
+              {activeSetup
+                ? `${activeSetup.preset_title} · ${activeSetup.mouse_dots_per_inch ?? '—'} DPI`
+                : 'Configura tu sensibilidad, DPI y periféricos'}
+            </Text>
+          </View>
+          <AppIcon
+            name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+            size={16}
+            color="#676F7D"
+          />
+        </Pressable>
+
+        {/* SETTINGS ENTRY ROW */}
+        {!visitorPreview ? (
+          <Pressable
+            onPress={() => setSettingsOpen(true)}
+            style={({ pressed }) => [
+              styles.cleanRow,
+              pressed && { backgroundColor: '#0B0D12' },
+            ]}>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={styles.rowValue}>Configuración de la app</Text>
+              <Text style={styles.rowCaption}>
+                {isDeveloper
+                  ? 'Cuentas OAuth · Equipo · Alertas · Panel Admin Dev · Privacidad'
+                  : 'Cuentas OAuth · Equipo · Alertas · Pro · Privacidad'}
+              </Text>
+            </View>
+            <AppIcon
+              name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+              size={16}
+              color="#676F7D"
             />
           </Pressable>
         ) : null}
       </ScrollView>
 
-      {/* Consolidated App Settings + Admin + Legal Modal */}
       <AppSettingsModal
         visible={settingsOpen}
         games={games}
@@ -796,20 +796,19 @@ export function ProfileScreen() {
         deletingAccount={deleteAccountMutation.isPending}
       />
 
-      {/* Widgets & Notifications Modal (accessible from App Settings only) */}
       <WidgetsAndNotificationsModal
         visible={widgetsModalOpen}
         onClose={() => setWidgetsModalOpen(false)}
       />
 
-      {/* 9:16 Shareable Story Player Card Modal (#15 Idea #2) */}
+      {/* 9:16 Shareable Story Card Modal */}
       <Modal
         visible={storyCardOpen}
         animationType="slide"
         transparent
         onRequestClose={() => setStoryCardOpen(false)}>
         <View style={styles.modalBackdrop}>
-          <View style={[styles.storyCardSheet, { backgroundColor: '#000000', borderColor: theme.border }]}>
+          <View style={styles.storyCardSheet}>
             <Image
               source={bannerUri ? { uri: bannerUri } : DEFAULT_EDITORIAL_BANNER}
               style={styles.storyBanner}
@@ -821,15 +820,18 @@ export function ProfileScreen() {
                   {avatarUri ? (
                     <Image source={{ uri: avatarUri }} style={styles.avatarImg} contentFit="cover" />
                   ) : (
-                    <Text style={[styles.avatarInitials, { color: '#FFFFFF' }]}>
-                      {nickname.slice(0, 2).toUpperCase()}
-                    </Text>
+                    <Text style={styles.avatarInitials}>{nickname.slice(0, 2).toUpperCase()}</Text>
                   )}
                 </View>
-                <View style={styles.badgesWrap}>
+                <View style={styles.badgeLine}>
                   {activeBadges.map((b) => (
-                    <View key={b.key} style={[styles.roleBadge, { backgroundColor: b.bg }]}>
-                      <Text style={[styles.roleBadgeText, { color: b.fg }]}>{b.label}</Text>
+                    <View
+                      key={b.key}
+                      style={[
+                        styles.sleekBadge,
+                        { borderColor: `${b.accent}66`, backgroundColor: `${b.accent}1A` },
+                      ]}>
+                      <Text style={[styles.sleekBadgeText, { color: b.accent }]}>{b.label}</Text>
                     </View>
                   ))}
                 </View>
@@ -837,94 +839,72 @@ export function ProfileScreen() {
 
               <Text style={styles.storyNick}>{nickname}</Text>
               <Text style={styles.storySub}>
-                {realName} · {countryCodeToFlag(countryCode)} {countryCode} · [{myTeam?.teamTag}] {myTeam?.teamName}
+                {realName} · {countryCodeToFlag(countryCode)} {countryCode} · {myTeam?.teamName}
               </Text>
-              <Text style={styles.storyGameLine}>
-                {primaryGame.full_name} · {primaryGameStats.hasRealStats ? `K/D ${primaryGameStats.kd} · WR ${primaryGameStats.winRate}` : 'GamingHub Competitive Card'}
-              </Text>
-
-              {visibleLogoBadges.length > 0 ? (
-                <View style={styles.logoStripRow}>
-                  {visibleLogoBadges.map((item) => (
-                    <View
-                      key={item.key}
-                      style={[
-                        styles.accountLogoChip,
-                        { backgroundColor: `${item.color}22`, borderColor: `${item.color}66` },
-                      ]}>
-                      <Text style={[styles.accountLogoAbbr, { color: item.color }]}>{item.abbr}</Text>
-                    </View>
-                  ))}
-                </View>
-              ) : null}
-
-              <Text style={styles.storyBrand}>GAMINGHUB · ESPORTS COMPANION</Text>
+              <Text style={styles.storyGameLine}>{primaryGame.full_name}</Text>
+              <Text style={styles.storyBrand}>GAMINGHUB</Text>
             </View>
-
             <View style={styles.storyActions}>
               <ActionPill label="Cerrar" variant="secondary" onPress={() => setStoryCardOpen(false)} />
-              <ActionPill label="Compartir en redes" onPress={handleNativeShareCard} />
+              <ActionPill label="Compartir" onPress={handleNativeShareCard} />
             </View>
           </View>
         </View>
       </Modal>
 
-      {/* Edit Favorite Games Modal */}
+      {/* Edit Favorite Games Poster Picker Modal */}
       <Modal
         visible={favGamesOpen}
         animationType="slide"
         transparent
         onRequestClose={() => setFavGamesOpen(false)}>
         <View style={styles.modalBackdrop}>
-          <View
-            style={[
-              styles.modalSheet,
-              { backgroundColor: theme.backgroundCard, borderColor: theme.border },
-            ]}>
+          <View style={styles.modalSheet}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: theme.text }]}>
-                {t('profile.favoriteGamesTitle')}
-              </Text>
+              <Text style={styles.modalTitle}>Elige tus juegos favoritos</Text>
               <Pressable onPress={() => setFavGamesOpen(false)}>
-                <Text style={{ color: theme.accentBright, fontWeight: '700' }}>
-                  Listo
-                </Text>
+                <Text style={{ color: '#FF5500', fontWeight: '700', fontSize: 15 }}>Listo</Text>
               </Pressable>
             </View>
-            <ScrollView contentContainerStyle={styles.favGamesList}>
+            <ScrollView contentContainerStyle={styles.favGrid}>
               {games.map((g) => {
                 const active = onboardingState.favoriteGameSlugs.includes(g.slug);
+                const coverUrl = getGameCoverArtUrl(g.slug);
                 return (
                   <Pressable
                     key={g.id}
                     onPress={() => handleToggleFavGame(g.slug)}
                     style={[
-                      styles.favGameRow,
-                      {
-                        borderBottomColor: theme.separator,
-                        backgroundColor: active ? theme.backgroundElement : 'transparent',
-                      },
+                      styles.favPickerCard,
+                      active && { borderColor: '#FF5500', borderWidth: 2 },
                     ]}>
-                    <View style={styles.metaGameWrap}>
-                      <View
-                        style={[
-                          styles.metaGameDot,
-                          { backgroundColor: getGameAccentColor(g.slug) },
-                        ]}
+                    {coverUrl ? (
+                      <Image
+                        source={{ uri: coverUrl }}
+                        style={styles.posterImg}
+                        contentFit="cover"
+                        cachePolicy="memory-disk"
                       />
-                      <Text style={{ color: theme.text, fontWeight: active ? '700' : '500' }}>
-                        {g.full_name}
-                      </Text>
-                    </View>
-                    <AppIcon
-                      name={
-                        active
-                          ? { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }
-                          : { ios: 'circle', android: 'radio_button_unchecked', web: 'radio_button_unchecked' }
-                      }
-                      size={18}
-                      color={active ? theme.accent : theme.textMuted}
-                    />
+                    ) : (
+                      <View style={[styles.posterFallback, { backgroundColor: '#171A21' }]}>
+                        <Text style={styles.posterFallbackText}>
+                          {g.full_name.slice(0, 3).toUpperCase()}
+                        </Text>
+                      </View>
+                    )}
+                    <View style={styles.posterScrim} />
+                    {active ? (
+                      <View style={styles.favCheckBadge}>
+                        <AppIcon
+                          name={{ ios: 'checkmark', android: 'check', web: 'check' }}
+                          size={12}
+                          color="#FFFFFF"
+                        />
+                      </View>
+                    ) : null}
+                    <Text style={styles.posterTitle} numberOfLines={2}>
+                      {g.full_name}
+                    </Text>
                   </Pressable>
                 );
               })}
@@ -933,7 +913,6 @@ export function ProfileScreen() {
         </View>
       </Modal>
 
-      {/* Pro Paywall Modal */}
       <ProPaywallModal
         visible={paywallOpen}
         isProActive={isPro}
@@ -961,28 +940,38 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     paddingVertical: 10,
+    backgroundColor: '#0B0D12',
     borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#1E2128',
   },
-  previewBannerText: { fontSize: 12, fontWeight: '700' },
+  previewBannerText: { fontSize: 12, fontWeight: '700', color: '#F5F7FA' },
   bannerWrap: {
-    height: 176,
+    height: 196,
     width: '100%',
     position: 'relative',
-    backgroundColor: '#0A0A0D',
+    backgroundColor: '#0B0D12',
   },
   bannerImg: { width: '100%', height: '100%' },
-  bannerBottomVeil: {
+  bannerShadeTop: {
     position: 'absolute',
+    top: 0,
     left: 0,
     right: 0,
+    height: 64,
+    backgroundColor: 'rgba(0,0,0,0.32)',
+  },
+  bannerShadeBottom: {
+    position: 'absolute',
     bottom: 0,
-    height: 88,
-    backgroundColor: 'rgba(0,0,0,0.58)',
+    left: 0,
+    right: 0,
+    height: 110,
+    backgroundColor: 'rgba(0,0,0,0.68)',
   },
   bannerTopRight: {
     position: 'absolute',
     top: 12,
-    right: 14,
+    right: 16,
     flexDirection: 'row',
     gap: 8,
   },
@@ -991,196 +980,336 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 18,
     backgroundColor: 'rgba(11,13,18,0.78)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  identityBlock: {
+  identitySection: {
     paddingHorizontal: Spacing.three,
-    paddingBottom: Spacing.three,
-    marginTop: -42,
-    gap: 8,
+    paddingBottom: 22,
+    marginTop: -46,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#1E2128',
   },
-  avatarAndBadgeRow: {
+  avatarRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    gap: 10,
+    marginBottom: 14,
   },
-  avatarFrame: {
-    width: 84,
-    height: 84,
-    borderRadius: Radius.md,
-    borderWidth: 3,
+  avatarRing: {
+    width: 88,
+    height: 88,
+    borderRadius: 22,
+    borderWidth: 4,
+    borderColor: '#000000',
+    backgroundColor: '#12151C',
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
   },
   avatarImg: { width: '100%', height: '100%' },
-  avatarInitials: {
-    fontFamily: DisplayFont.bold,
-    fontSize: 32,
-  },
-  avatarCamDot: {
+  avatarInitials: { fontFamily: DisplayFont.bold, fontSize: 34, color: '#F5F7FA' },
+  avatarEditBadge: {
     position: 'absolute',
     bottom: 4,
     right: 4,
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  gifHintText: {
-    fontSize: 8,
-    fontWeight: '900',
-    color: '#FFFFFF',
-    letterSpacing: 0.4,
-  },
-  badgesWrap: {
-    flex: 1,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'flex-end',
-    gap: 6,
-    marginBottom: 4,
-  },
-  roleBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 4,
-  },
-  roleBadgeText: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-  },
-  nameBaselineRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 10,
-    marginTop: 2,
-  },
-  nicknameHero: {
-    fontFamily: DisplayFont.bold,
-    fontSize: 38,
-    lineHeight: 40,
-    letterSpacing: -0.4,
-  },
-  realNameText: { fontSize: 14, fontWeight: '500', flexShrink: 1 },
-  metaInlineRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 7,
-  },
-  metaStrong: { fontSize: 13, fontWeight: '700' },
-  metaNormal: { fontSize: 13, fontWeight: '500' },
-  metaSep: { fontSize: 13, fontWeight: '700' },
-  metaGameWrap: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  metaGameDot: { width: 7, height: 7, borderRadius: 4 },
-  bioText: { fontSize: 13, lineHeight: 19, marginTop: 2 },
-  logoStripRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 6,
-  },
-  connectInlineBtn: { paddingVertical: 4 },
-  accountLogoChip: {
-    minWidth: 44,
-    height: 30,
-    paddingHorizontal: 10,
-    borderRadius: 6,
-    borderWidth: 1,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.76)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  accountLogoAbbr: { fontSize: 11, fontWeight: '900', letterSpacing: 0.4 },
-  statSourceStrip: {
+  editProfileBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#2B303B',
+    backgroundColor: '#0B0D12',
+    marginBottom: 4,
+  },
+  editProfileBtnText: { fontSize: 12, fontWeight: '700', color: '#F5F7FA' },
+  nicknameHero: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 42,
+    lineHeight: 44,
+    color: '#F5F7FA',
+    letterSpacing: -0.5,
+  },
+  identitySubRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: Spacing.three,
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 4,
+  },
+  identitySubText: { fontSize: 13, color: '#9AA1AE', fontWeight: '500' },
+  identityDot: { fontSize: 13, color: '#4B5260' },
+  teamHighlight: { fontSize: 13, color: '#F5F7FA', fontWeight: '700' },
+  badgeLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 12,
+  },
+  sleekBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  sleekBadgeDot: { width: 6, height: 6, borderRadius: 3 },
+  sleekBadgeText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.2 },
+  bioCopy: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#D1D5DB',
+    marginTop: 12,
+  },
+  accountsDock: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 16,
+  },
+  connectPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
     paddingVertical: 9,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderRadius: 999,
+    backgroundColor: '#0B0D12',
+    borderWidth: 1,
+    borderColor: '#232833',
   },
-  statSourceText: { fontSize: 11, fontWeight: '500' },
-  edgeRow: {
+  connectPillText: { fontSize: 12, fontWeight: '700', color: '#F5F7FA' },
+  socialCircleBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#0B0D12',
+    borderWidth: 1,
+    borderColor: '#232833',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  socialCircleAbbr: { fontSize: 11, fontWeight: '900', letterSpacing: 0.3 },
+  socialAddCircle: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#0B0D12',
+    borderWidth: 1,
+    borderColor: '#1E2128',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  socialAddPlus: { fontSize: 18, color: '#9AA1AE', fontWeight: '600' },
+  statsBlock: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#1E2128',
+  },
+  statsCaption: {
+    paddingHorizontal: Spacing.three,
+    paddingBottom: 12,
+    fontSize: 11,
+    color: '#676F7D',
+  },
+  emptyStatsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: 12,
     paddingHorizontal: Spacing.three,
-    paddingVertical: 15,
+    paddingVertical: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#1E2128',
   },
-  edgeLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
-  edgeValue: { fontSize: 14, fontWeight: '600', lineHeight: 20 },
-  edgeMutedValue: { fontSize: 13, flex: 1 },
-  inlineActionText: { fontSize: 12, fontWeight: '700' },
-  sectionBlock: {
-    paddingTop: 14,
+  emptyStatsTitle: { fontSize: 13, fontWeight: '700', color: '#F5F7FA' },
+  emptyStatsSub: { fontSize: 12, color: '#9AA1AE', lineHeight: 17 },
+  posterSection: {
+    paddingTop: 20,
+    paddingBottom: 20,
     borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#1E2128',
   },
-  sectionHeaderRow: {
+  sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: Spacing.three,
-    paddingBottom: 10,
+    marginBottom: 14,
   },
-  accountHairlineRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  sectionTitle: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 20,
+    color: '#F5F7FA',
+    letterSpacing: 0.2,
+  },
+  sectionAction: { fontSize: 13, fontWeight: '700', color: '#FF5500' },
+  sectionMeta: { fontSize: 12, color: '#676F7D', fontWeight: '600' },
+  posterRow: {
+    paddingHorizontal: Spacing.three,
     gap: 12,
+  },
+  posterCard: {
+    width: 116,
+    height: 158,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: '#12151C',
+    borderWidth: 1,
+    borderColor: '#1E2128',
+    justifyContent: 'flex-end',
+  },
+  posterImg: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  posterFallback: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  posterFallbackText: {
+    fontFamily: DisplayFont.bold,
+    fontSize: 24,
+    color: '#9AA1AE',
+  },
+  posterScrim: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 76,
+    backgroundColor: 'rgba(0,0,0,0.72)',
+  },
+  mainTag: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    backgroundColor: '#FF5500',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  mainTagText: { fontSize: 9, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.6 },
+  posterTitle: {
+    padding: 9,
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    lineHeight: 15,
+  },
+  topThreeList: {
     paddingHorizontal: Spacing.three,
-    paddingVertical: 13,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: 10,
+  },
+  topThreeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 10,
+    borderRadius: 12,
+    backgroundColor: '#0B0D12',
+    borderWidth: 1,
+    borderColor: '#1E2128',
   },
   topRankNum: {
     fontFamily: DisplayFont.bold,
-    fontSize: 22,
-    width: 28,
+    fontSize: 24,
+    color: '#676F7D',
+    width: 30,
   },
-  accountPlatformName: { fontSize: 14, fontWeight: '700' },
-  accountSubMeta: { fontSize: 12 },
-  settingsRowTitle: { fontSize: 15, fontWeight: '700' },
-  settingsRowSub: { fontSize: 12 },
+  topThumbWrap: {
+    width: 38,
+    height: 50,
+    borderRadius: 6,
+    overflow: 'hidden',
+    backgroundColor: '#171A21',
+  },
+  topThumbImg: { width: '100%', height: '100%' },
+  topGameName: { fontSize: 14, fontWeight: '700', color: '#F5F7FA' },
+  topGameSub: { fontSize: 12, color: '#9AA1AE' },
+  cleanRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#1E2128',
+  },
+  rowCaption: { fontSize: 12, color: '#676F7D' },
+  rowValue: { fontSize: 15, fontWeight: '700', color: '#F5F7FA' },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.84)',
+    backgroundColor: 'rgba(0,0,0,0.86)',
     justifyContent: 'center',
     padding: Spacing.three,
   },
   modalSheet: {
     borderRadius: Radius.lg,
     borderWidth: 1,
-    maxHeight: '78%',
+    borderColor: '#1E2128',
+    backgroundColor: '#0B0D12',
+    maxHeight: '82%',
     padding: Spacing.three,
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingBottom: 12,
+    paddingBottom: 14,
   },
-  modalTitle: { fontSize: 16, fontWeight: '800' },
-  favGamesList: { paddingBottom: 16 },
-  favGameRow: {
+  modalTitle: { fontFamily: DisplayFont.bold, fontSize: 22, color: '#F5F7FA' },
+  favGrid: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 10,
+    paddingBottom: 24,
+  },
+  favPickerCard: {
+    width: '30.5%',
+    aspectRatio: 0.72,
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: '#12151C',
+    borderWidth: 1,
+    borderColor: '#1E2128',
+    justifyContent: 'flex-end',
+  },
+  favCheckBadge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#FF5500',
     alignItems: 'center',
-    paddingVertical: 13,
-    paddingHorizontal: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    justifyContent: 'center',
   },
   storyCardSheet: {
     borderRadius: Radius.lg,
     borderWidth: 1,
+    borderColor: '#1E2128',
+    backgroundColor: '#000000',
     overflow: 'hidden',
   },
   storyBanner: { width: '100%', height: 150 },
@@ -1189,7 +1318,7 @@ const styles = StyleSheet.create({
   storyAvatar: {
     width: 72,
     height: 72,
-    borderRadius: Radius.md,
+    borderRadius: 18,
     borderWidth: 3,
     borderColor: '#000000',
     backgroundColor: '#12151C',
@@ -1197,21 +1326,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  storyNick: {
-    fontFamily: DisplayFont.bold,
-    fontSize: 36,
-    color: '#FFFFFF',
-    lineHeight: 38,
-  },
+  storyNick: { fontFamily: DisplayFont.bold, fontSize: 38, color: '#FFFFFF', lineHeight: 40 },
   storySub: { fontSize: 13, color: '#9AA1AE', fontWeight: '600' },
   storyGameLine: { fontSize: 14, color: '#FF5500', fontWeight: '700' },
-  storyBrand: {
-    marginTop: 12,
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 2,
-    color: '#676F7D',
-  },
+  storyBrand: { marginTop: 10, fontSize: 10, fontWeight: '800', letterSpacing: 2, color: '#676F7D' },
   storyActions: {
     flexDirection: 'row',
     justifyContent: 'flex-end',

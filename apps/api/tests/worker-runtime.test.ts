@@ -72,4 +72,18 @@ describe('Cloudflare Workers Runtime Readiness', () => {
     });
     expect(invalidRes.status).toBe(400);
   });
+
+  it('exposes live Steam OpenID 2.0 OAuth provider and redirects cleanly', async () => {
+    const app = createApp();
+    const providersRes = await request(app).get('/api/v1/oauth/providers');
+    expect(providersRes.status).toBe(200);
+    const steam = providersRes.body.providers.find(
+      (p: { id: string }) => p.id === 'steam',
+    );
+    expect(steam?.oauth_ready).toBe(true);
+
+    const startRes = await request(app).get('/api/v1/oauth/steam/start');
+    expect(startRes.status).toBe(302);
+    expect(startRes.headers.location).toContain('https://steamcommunity.com/openid/login');
+  });
 });

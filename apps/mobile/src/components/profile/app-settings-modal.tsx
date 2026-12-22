@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -35,6 +36,7 @@ import {
   type ProfileStatusBadge,
 } from '@/providers/onboarding-provider';
 import { API_BASE_URL, gamingHubApi, type GameSummary } from '@/services/api';
+import { launchOfficialOAuthConnect } from '@/services/oauth-connect';
 import { openExternalStreamOrApp } from '@/services/stream-links';
 
 const COUNTRY_OPTIONS = [
@@ -337,7 +339,13 @@ export function AppSettingsModal({
           </Pressable>
         </View>
 
-        <ScrollView contentContainerStyle={styles.scrollContent}>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior="padding"
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 24}>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled">
           {/* 1. EDIT PLAYER PROFILE + DUAL BADGES (#14) */}
           <AthetiksCard style={styles.sectionCard}>
             <Text style={[styles.sectionTitle, { color: theme.text }]}>
@@ -543,9 +551,34 @@ export function AppSettingsModal({
                   <View style={styles.rowBetween}>
                     <Text style={[styles.rowLabel, { color: theme.text }]}>{sc.label}</Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <Pressable onPress={() => openExternalStreamOrApp(sc.authUrl)}>
+                      <Pressable
+                        onPress={async () => {
+                          if (sc.key === 'twitch' || sc.key === 'discord') {
+                            const oauthRes = await launchOfficialOAuthConnect(sc.key);
+                            if (oauthRes.status === 'connected' && oauthRes.handle) {
+                              setSocials((prev) => ({ ...prev, [sc.key]: oauthRes.handle! }));
+                              Haptics.notificationAsync(
+                                Haptics.NotificationFeedbackType.Success,
+                              ).catch(() => {});
+                              Alert.alert(
+                                `${sc.label} verificado`,
+                                `Sesión iniciada como ${oauthRes.handle}. Guarda para mostrarlo en tu perfil.`,
+                              );
+                              return;
+                            }
+                            if (oauthRes.status === 'cancelled') return;
+                            Alert.alert(
+                              `${sc.label} OAuth`,
+                              oauthRes.reason ??
+                                'Inicia sesión en la app y pega tu usuario aquí.',
+                            );
+                          }
+                          openExternalStreamOrApp(sc.authUrl);
+                        }}>
                         <Text style={{ fontSize: 11, fontWeight: '700', color: theme.accentBright }}>
-                          Abrir app
+                          {sc.key === 'twitch' || sc.key === 'discord'
+                            ? 'Iniciar sesión'
+                            : 'Abrir app'}
                         </Text>
                       </Pressable>
                       <Switch
@@ -954,6 +987,7 @@ export function AppSettingsModal({
             </View>
           ) : null}
         </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
   );
@@ -979,7 +1013,7 @@ const styles = StyleSheet.create({
   },
   topTitle: { fontFamily: DisplayFont.bold, fontSize: 18, letterSpacing: 0.4 },
   saveHeaderText: { fontSize: 14, fontWeight: '800' },
-  scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: 60 },
+  scrollContent: { padding: Spacing.three, gap: Spacing.three, paddingBottom: 140 },
   sectionCard: { padding: Spacing.three, gap: 12 },
   sectionTitle: { fontSize: 15, fontWeight: '800' },
   subSectionLabel: { fontSize: 12, fontWeight: '600' },

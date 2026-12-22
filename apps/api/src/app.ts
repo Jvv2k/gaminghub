@@ -13,6 +13,7 @@ import { gamesRouter } from './modules/games/games.routes.js';
 import { legalRouter } from './modules/legal/legal.routes.js';
 import { OPENAPI_DOCUMENT } from './modules/legal/openapi.js';
 import { moderationRouter } from './modules/moderation/moderation.routes.js';
+import { oauthRouter } from './modules/oauth/oauth.routes.js';
 import { profileRouter } from './modules/profile/profile.routes.js';
 import { scrimmagesRouter } from './modules/scrimmages/scrimmages.routes.js';
 
@@ -76,6 +77,7 @@ export function createApp() {
   });
 
   app.use('/api/v1/beta', betaRouter);
+  app.use('/api/v1/oauth', oauthRouter);
   app.use('/api/v1/games', gamesRouter);
   app.use('/api/v1/profile', profileRouter);
   app.use('/api/v1/esports', esportsRouter);

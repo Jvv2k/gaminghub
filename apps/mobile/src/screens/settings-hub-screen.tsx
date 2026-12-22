@@ -9,7 +9,9 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -706,7 +708,13 @@ export function SettingsHubScreen() {
         presentationStyle="pageSheet"
         onRequestClose={() => setCreateOpen(false)}>
         <SafeAreaView style={[styles.container, { backgroundColor: theme.background }]}>
-          <ScrollView contentContainerStyle={styles.modalContent}>
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior="padding"
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 24}>
+          <ScrollView
+            contentContainerStyle={[styles.modalContent, { paddingBottom: 140 }]}
+            keyboardShouldPersistTaps="handled">
             <View style={styles.rowBetween}>
               <Text style={[styles.modalTitle, { color: theme.text }]}>
                 {t('settings.newPresetTitle')}
@@ -1056,6 +1064,7 @@ export function SettingsHubScreen() {
               onPress={() => createPresetMutation.mutate()}
             />
           </ScrollView>
+          </KeyboardAvoidingView>
         </SafeAreaView>
       </Modal>
 
