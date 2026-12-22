@@ -1,11 +1,16 @@
+import { env } from '../../config/env.js';
+
 export interface NormalizedExternalMatch {
   external_provider_reference: string;
   game_slug: string;
+  game_name?: string;
   tournament_name: string;
   home_team_name: string;
   home_team_tag: string;
+  home_team_logo_url?: string | null;
   away_team_name: string;
   away_team_tag: string;
+  away_team_logo_url?: string | null;
   best_of_maps_count: number;
   match_status: 'scheduled' | 'live' | 'completed';
   home_roster_score: number;
@@ -65,6 +70,20 @@ export const PANDASCORE_GAME_SLUG_MAP: Record<string, string> = {
   pubg: 'pubg',
 };
 
+export const PANDASCORE_GAME_DISPLAY_NAME: Record<string, string> = {
+  valorant: 'Valorant',
+  'counter-strike-2': 'Counter-Strike 2',
+  'league-of-legends': 'League of Legends',
+  'dota-2': 'Dota 2',
+  'rainbow-six-siege': 'Rainbow Six Siege',
+  'rocket-league': 'Rocket League',
+  'overwatch-2': 'Overwatch 2',
+  'call-of-duty': 'Call of Duty',
+  'ea-sports-fc': 'EA Sports FC',
+  'mobile-legends': 'Mobile Legends',
+  pubg: 'PUBG',
+};
+
 interface RawPandaScoreMatch {
   id: number;
   status: string;
@@ -72,10 +91,12 @@ interface RawPandaScoreMatch {
   begin_at?: string;
   official_stream_url?: string | null;
   streams_list?: Array<{ raw_url?: string | null }>;
-  videogame?: { slug?: string };
+  videogame?: { slug?: string; name?: string };
   tournament?: { name?: string };
   league?: { name?: string };
-  opponents?: Array<{ opponent?: { name?: string; acronym?: string | null } }>;
+  opponents?: Array<{
+    opponent?: { name?: string; acronym?: string | null; image_url?: string | null };
+  }>;
   results?: Array<{ score?: number }>;
 }
 
@@ -88,35 +109,57 @@ export class PandaScoreMatchProvider implements MatchDataProvider {
   public readonly supportedGameSlugs = Object.values(PANDASCORE_GAME_SLUG_MAP);
   public readonly attributionNotice = 'PandaScore API';
 
-  constructor(private readonly apiKey: string | undefined) {}
+  constructor(private readonly explicitApiKey?: string | undefined) {}
+
+  private resolveApiKey(): string | undefined {
+    const raw = this.explicitApiKey ?? env.PANDASCORE_API_KEY;
+    return raw && raw.trim().length > 0 ? raw.trim() : undefined;
+  }
 
   public isConfigured(): boolean {
-    return Boolean(this.apiKey && this.apiKey.trim().length > 0);
+    return Boolean(this.resolveApiKey());
   }
 
   public async fetchUpcomingAndLiveMatches(
     timeoutMilliseconds = 7000,
+    includeRecentPast = false,
   ): Promise<NormalizedExternalMatch[]> {
-    if (!this.apiKey) {
+    const apiKey = this.resolveApiKey();
+    if (!apiKey) {
       throw new Error('PANDASCORE_API_KEY is not configured.');
     }
 
-    const [runningMatches, upcomingMatches] = await Promise.all([
+    const requests: Array<Promise<RawPandaScoreMatch[]>> = [
       this.fetchEndpoint(
         'https://api.pandascore.co/matches/running?page[size]=25',
         timeoutMilliseconds,
+        apiKey,
       ),
       this.fetchEndpoint(
         'https://api.pandascore.co/matches/upcoming?page[size]=35&sort=begin_at',
         timeoutMilliseconds,
+        apiKey,
       ),
-    ]);
+    ];
 
+    if (includeRecentPast) {
+      requests.push(
+        this.fetchEndpoint(
+          'https://api.pandascore.co/matches/past?page[size]=20&sort=-begin_at',
+          timeoutMilliseconds,
+          apiKey,
+        ).catch(() => []),
+      );
+    }
+
+    const batches = await Promise.all(requests);
     const deduplicated = new Map<string, NormalizedExternalMatch>();
-    for (const raw of [...runningMatches, ...upcomingMatches]) {
-      const normalized = this.normalizeMatch(raw);
-      if (normalized) {
-        deduplicated.set(normalized.external_provider_reference, normalized);
+    for (const batch of batches) {
+      for (const raw of batch) {
+        const normalized = this.normalizeMatch(raw);
+        if (normalized) {
+          deduplicated.set(normalized.external_provider_reference, normalized);
+        }
       }
     }
 
@@ -124,7 +167,8 @@ export class PandaScoreMatchProvider implements MatchDataProvider {
   }
 
   public async fetchTeams(timeoutMilliseconds = 7000): Promise<NormalizedExternalTeam[]> {
-    if (!this.apiKey) {
+    const apiKey = this.resolveApiKey();
+    if (!apiKey) {
       throw new Error('PANDASCORE_API_KEY is not configured.');
     }
 
@@ -134,7 +178,7 @@ export class PandaScoreMatchProvider implements MatchDataProvider {
     try {
       const response = await fetch('https://api.pandascore.co/teams?page[size]=50', {
         headers: {
-          Authorization: `Bearer ${this.apiKey}`,
+          Authorization: `Bearer ${apiKey}`,
           Accept: 'application/json',
         },
         signal: controller.signal,
@@ -185,6 +229,7 @@ export class PandaScoreMatchProvider implements MatchDataProvider {
   private async fetchEndpoint(
     url: string,
     timeoutMilliseconds: number,
+    apiKey: string,
   ): Promise<RawPandaScoreMatch[]> {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMilliseconds);
@@ -192,7 +237,7 @@ export class PandaScoreMatchProvider implements MatchDataProvider {
     try {
       const response = await fetch(url, {
         headers: {
-          Authorization: `Bearer ${this.apiKey}`,
+          Authorization: `Bearer ${apiKey}`,
           Accept: 'application/json',
         },
         signal: controller.signal,
@@ -236,13 +281,16 @@ export class PandaScoreMatchProvider implements MatchDataProvider {
     return {
       external_provider_reference: `pandascore-${item.id}`,
       game_slug: mappedGameSlug,
+      game_name: PANDASCORE_GAME_DISPLAY_NAME[mappedGameSlug] ?? item.videogame?.name ?? mappedGameSlug,
       tournament_name: item.league?.name
         ? `${item.league.name} — ${item.tournament?.name ?? ''}`.trim()
         : (item.tournament?.name ?? 'Official Tournament'),
       home_team_name: home.name,
       home_team_tag: (home.acronym || home.name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 4)).toUpperCase(),
+      home_team_logo_url: home.image_url ?? null,
       away_team_name: away.name,
       away_team_tag: (away.acronym || away.name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 4)).toUpperCase(),
+      away_team_logo_url: away.image_url ?? null,
       best_of_maps_count: bestOf,
       match_status: status,
       home_roster_score: item.results?.[0]?.score ?? 0,

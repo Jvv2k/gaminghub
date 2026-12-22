@@ -31,7 +31,7 @@ export class HybridMatchSyncService {
 
   public static createFromEnv(): HybridMatchSyncService {
     return new HybridMatchSyncService([
-      new PandaScoreMatchProvider(env.PANDASCORE_API_KEY),
+      new PandaScoreMatchProvider(),
       new LiquipediaMatchProvider(
         env.LIQUIPEDIA_API_KEY,
         env.LIQUIPEDIA_USER_AGENT,

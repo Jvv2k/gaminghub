@@ -25,6 +25,7 @@ import {
   buildTodayFlagshipMatches,
   buildTournamentDetail,
 } from './match-detail.service.js';
+import { PandaScoreMatchProvider } from './match-provider.adapter.js';
 import { HybridMatchSyncService } from './match-sync.service.js';
 import {
   esportsMediaResolver,
@@ -39,6 +40,122 @@ import {
 export const esportsRouter = Router();
 
 export const hybridMatchSyncService = HybridMatchSyncService.createFromEnv();
+
+const livePandaScoreProvider = new PandaScoreMatchProvider();
+let pandaScoreCache: { fetchedAt: number; rows: Array<Record<string, any>> } | null = null;
+const PANDASCORE_CACHE_TTL_MS = 60 * 1000;
+
+async function fetchLivePandaScoreMatchRows(): Promise<Array<Record<string, any>>> {
+  if (env.NODE_ENV === 'test' || !livePandaScoreProvider.isConfigured()) {
+    return [];
+  }
+
+  const now = Date.now();
+  if (pandaScoreCache && now - pandaScoreCache.fetchedAt < PANDASCORE_CACHE_TTL_MS) {
+    return pandaScoreCache.rows;
+  }
+
+  try {
+    const normalized = await livePandaScoreProvider.fetchUpcomingAndLiveMatches(6500, true);
+    const rows = normalized.map((m) => {
+      const tourneyId = `ps-tourney-${m.game_slug}-${m.tournament_name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .slice(0, 48)}`;
+      const homeOrgId = `ps-org-${m.home_team_name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+      const awayOrgId = `ps-org-${m.away_team_name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+
+      return {
+        id: m.external_provider_reference,
+        game_id: `game-${m.game_slug}`,
+        home_roster_id: `${homeOrgId}-roster`,
+        away_roster_id: `${awayOrgId}-roster`,
+        best_of_maps_count: m.best_of_maps_count,
+        match_status: m.match_status,
+        home_roster_score: m.home_roster_score,
+        away_roster_score: m.away_roster_score,
+        scheduled_start_timestamp: m.scheduled_start_timestamp,
+        stream_web_address: m.stream_web_address,
+        data_source: 'pandascore',
+        game: {
+          id: `game-${m.game_slug}`,
+          slug: m.game_slug,
+          full_name: m.game_name ?? m.game_slug,
+        },
+        tournament: {
+          id: tourneyId,
+          tournament_name: m.tournament_name,
+          tier_level: 'Pro',
+        },
+        home_roster: {
+          id: `${homeOrgId}-roster`,
+          organization_id: homeOrgId,
+          roster_name: `${m.home_team_name} ${m.game_name ?? m.game_slug}`,
+          organization: {
+            id: homeOrgId,
+            full_name: m.home_team_name,
+            short_tag: m.home_team_tag,
+            region_name: 'Global',
+            logo_image_address: m.home_team_logo_url ?? null,
+          },
+        },
+        away_roster: {
+          id: `${awayOrgId}-roster`,
+          organization_id: awayOrgId,
+          roster_name: `${m.away_team_name} ${m.game_name ?? m.game_slug}`,
+          organization: {
+            id: awayOrgId,
+            full_name: m.away_team_name,
+            short_tag: m.away_team_tag,
+            region_name: 'Global',
+            logo_image_address: m.away_team_logo_url ?? null,
+          },
+        },
+      };
+    });
+
+    pandaScoreCache = { fetchedAt: now, rows };
+    return rows;
+  } catch {
+    return pandaScoreCache?.rows ?? [];
+  }
+}
+
+function filterRealMatchesByDay(
+  rows: Array<Record<string, any>>,
+  dayFilter: string | undefined,
+): Array<Record<string, any>> {
+  const nowMs = Date.now();
+  const startOfTodayUtc = new Date();
+  startOfTodayUtc.setUTCHours(0, 0, 0, 0);
+  const todayStartMs = startOfTodayUtc.getTime();
+  const tomorrowStartMs = todayStartMs + 24 * 60 * 60 * 1000;
+
+  if (dayFilter === 'yesterday') {
+    return rows.filter((m) => {
+      const ts = Date.parse(String(m.scheduled_start_timestamp ?? ''));
+      return m.match_status === 'completed' || (Number.isFinite(ts) && ts < todayStartMs);
+    });
+  }
+
+  if (dayFilter === 'tomorrow') {
+    return rows.filter((m) => {
+      const ts = Date.parse(String(m.scheduled_start_timestamp ?? ''));
+      return m.match_status === 'scheduled' && Number.isFinite(ts) && ts >= tomorrowStartMs - 6 * 60 * 60 * 1000;
+    });
+  }
+
+  // Default (today): all LIVE matches + upcoming within 36h + finished in last 10h
+  return rows.filter((m) => {
+    if (m.match_status === 'live') return true;
+    const ts = Date.parse(String(m.scheduled_start_timestamp ?? ''));
+    if (!Number.isFinite(ts)) return false;
+    if (m.match_status === 'scheduled') {
+      return ts >= nowMs - 2 * 60 * 60 * 1000 && ts <= nowMs + 36 * 60 * 60 * 1000;
+    }
+    return nowMs - ts <= 12 * 60 * 60 * 1000;
+  });
+}
 
 const MATCH_SELECT = `
   id,
@@ -308,6 +425,51 @@ esportsRouter.get('/matches', optionalAuth, async (req, res, next) => {
     const dayFilter = typeof req.query.day === 'string' ? req.query.day : undefined;
     const followingOnly = req.query.following_only === 'true';
 
+    // 1. REAL-TIME PANDASCORE FEED (when PANDASCORE_API_KEY is configured in production!)
+    if (!followingOnly && env.NODE_ENV !== 'test' && livePandaScoreProvider.isConfigured()) {
+      let resolvedSlug = gameSlugFilter;
+      if (!resolvedSlug && gameIdFilter && UUID_REGEX.test(gameIdFilter)) {
+        try {
+          const supabase = createPublicSupabaseClient();
+          const { data: gRow } = await supabase
+            .from('games')
+            .select('slug')
+            .eq('id', gameIdFilter)
+            .maybeSingle();
+          if (gRow?.slug) resolvedSlug = gRow.slug;
+        } catch {
+          // Keep fallback
+        }
+      }
+
+      const allReal = await fetchLivePandaScoreMatchRows();
+      if (allReal.length > 0 && resolvedSlug !== 'fortnite') {
+        let realMatches = filterRealMatchesByDay(allReal, dayFilter);
+        if (statusFilter) {
+          realMatches = realMatches.filter((m) => m.match_status === statusFilter);
+        }
+        if (resolvedSlug) {
+          realMatches = realMatches.filter((m) => m.game?.slug === resolvedSlug);
+        } else if (gameIdFilter) {
+          realMatches = realMatches.filter(
+            (m) => m.game?.id === gameIdFilter || m.game?.slug === gameIdFilter,
+          );
+        }
+
+        // Sort: LIVE first, then soonest scheduled, then most recently completed
+        const statusOrder: Record<string, number> = { live: 0, scheduled: 1, completed: 2 };
+        realMatches.sort((a, b) => {
+          const sa = statusOrder[a.match_status] ?? 2;
+          const sb = statusOrder[b.match_status] ?? 2;
+          if (sa !== sb) return sa - sb;
+          return Date.parse(a.scheduled_start_timestamp) - Date.parse(b.scheduled_start_timestamp);
+        });
+
+        res.json({ matches: attachBattleRoyaleLobbyToMatches(realMatches) });
+        return;
+      }
+    }
+
     if (dayFilter === 'yesterday' || dayFilter === 'tomorrow') {
       let supplemental = buildSupplementalMatchesByDay(dayFilter) as Array<Record<string, any>>;
 
@@ -448,6 +610,17 @@ esportsRouter.get('/matches', optionalAuth, async (req, res, next) => {
 esportsRouter.get('/matches/:matchId/detail', async (req, res, next) => {
   try {
     const matchId = String(req.params.matchId);
+
+    if (matchId.startsWith('pandascore-')) {
+      const realMatches = await fetchLivePandaScoreMatchRows();
+      const realFound = realMatches.find((m) => m.id === matchId);
+      if (realFound) {
+        const detail = buildRichMatchDetail(realFound as any, env.NODE_ENV === 'test');
+        res.json({ detail });
+        return;
+      }
+    }
+
     const allSupplemental = [
       ...buildTodayFlagshipMatches(),
       ...buildSupplementalMatchesByDay('yesterday'),
