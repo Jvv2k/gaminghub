@@ -3,7 +3,15 @@ import * as WebBrowser from 'expo-web-browser';
 
 import { API_BASE_URL } from '@/services/api';
 
-export type OAuthProviderId = 'steam' | 'discord' | 'twitch' | 'battlenet' | 'x' | 'youtube';
+export type OAuthProviderId =
+  | 'steam'
+  | 'discord'
+  | 'twitch'
+  | 'battlenet'
+  | 'riot'
+  | 'epic'
+  | 'x'
+  | 'youtube';
 
 export interface OAuthConnectResult {
   status: 'connected' | 'cancelled' | 'needs_config' | 'error';

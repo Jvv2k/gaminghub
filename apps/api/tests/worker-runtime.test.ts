@@ -85,5 +85,16 @@ describe('Cloudflare Workers Runtime Readiness', () => {
     const startRes = await request(app).get('/api/v1/oauth/steam/start');
     expect(startRes.status).toBe(302);
     expect(startRes.headers.location).toContain('https://steamcommunity.com/openid/login');
+
+    const ids = providersRes.body.providers.map((p: { id: string }) => p.id);
+    expect(ids).toEqual(
+      expect.arrayContaining(['steam', 'discord', 'twitch', 'battlenet', 'x', 'youtube', 'riot', 'epic']),
+    );
+
+    for (const provider of ['discord', 'twitch', 'battlenet', 'x', 'youtube', 'riot', 'epic']) {
+      const res = await request(app).get(`/api/v1/oauth/${provider}/start`);
+      expect(res.status).toBe(302);
+      expect(res.headers.location).toContain(`provider=${provider}`);
+    }
   });
 });

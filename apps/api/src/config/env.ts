@@ -39,6 +39,12 @@ const EnvSchema = z.object({
   API_PUBLIC_URL: z.string().url().optional(),
   STEAM_WEB_API_KEY: z.string().optional(),
   RIOT_API_KEY: z.string().optional(),
+  RIOT_CLIENT_ID: z.string().optional(),
+  RIOT_CLIENT_SECRET: z.string().optional(),
+  RIOT_VERIFICATION_TOKEN: z.string().optional(),
+  EPIC_CLIENT_ID: z.string().optional(),
+  EPIC_CLIENT_SECRET: z.string().optional(),
+  EPIC_DEPLOYMENT_ID: z.string().optional(),
   TRN_API_KEY: z.string().optional(),
 });
 

@@ -553,7 +553,12 @@ export function AppSettingsModal({
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                       <Pressable
                         onPress={async () => {
-                          if (sc.key === 'twitch' || sc.key === 'discord') {
+                          if (
+                            sc.key === 'twitch' ||
+                            sc.key === 'discord' ||
+                            sc.key === 'x' ||
+                            sc.key === 'youtube'
+                          ) {
                             const oauthRes = await launchOfficialOAuthConnect(sc.key);
                             if (oauthRes.status === 'connected' && oauthRes.handle) {
                               setSocials((prev) => ({ ...prev, [sc.key]: oauthRes.handle! }));
@@ -576,9 +581,7 @@ export function AppSettingsModal({
                           openExternalStreamOrApp(sc.authUrl);
                         }}>
                         <Text style={{ fontSize: 11, fontWeight: '700', color: theme.accentBright }}>
-                          {sc.key === 'twitch' || sc.key === 'discord'
-                            ? 'Iniciar sesión'
-                            : 'Abrir app'}
+                          {sc.key === 'instagram' ? 'Abrir app' : 'Iniciar sesión'}
                         </Text>
                       </Pressable>
                       <Switch

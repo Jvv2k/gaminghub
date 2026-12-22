@@ -86,6 +86,14 @@ export function createApp() {
   app.use('/api/v1/coaching', coachingRouter);
   app.use('/api/v1/moderation', moderationRouter);
   app.use('/legal', legalRouter);
+  app.get('/riot.txt', (_req, res) => {
+    res.type('text/plain; charset=utf-8');
+    if (env.RIOT_VERIFICATION_TOKEN) {
+      res.send(env.RIOT_VERIFICATION_TOKEN.trim());
+      return;
+    }
+    res.status(404).send('RIOT_VERIFICATION_TOKEN not configured yet');
+  });
   app.get('/api/docs/openapi.json', (_req, res) => {
     res.json(OPENAPI_DOCUMENT);
   });

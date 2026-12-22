@@ -64,8 +64,23 @@ const PLATFORM_OFFICIAL_AUTH_URLS: Record<GamingPlatformId, string> = {
 function isOAuthSupportedPlatform(
   id: GamingPlatformId,
 ): id is Extract<GamingPlatformId, OAuthProviderId> {
-  return id === 'steam' || id === 'discord' || id === 'battlenet';
+  return (
+    id === 'steam' ||
+    id === 'discord' ||
+    id === 'battlenet' ||
+    id === 'riot' ||
+    id === 'epic'
+  );
 }
+
+const DISCORD_CONN_TO_PLATFORM: Record<string, GamingPlatformId> = {
+  steam: 'steam',
+  riotgames: 'riot',
+  epicgames: 'epic',
+  battlenet: 'battlenet',
+  xbox: 'xbox',
+  playstation: 'playstation',
+};
 
 export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
   const theme = useTheme();
@@ -104,12 +119,39 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
             ...telemetry,
             rank_label: 'Verificada vía Login Oficial',
           });
+
+          // If Discord returned verified gaming connections (Riot/Epic/Steam/Xbox/PSN/Battle.net), import all automatically!
+          const importedNames: string[] = [];
+          if (provider.id === 'discord' && oauthRes.importedConnections?.length) {
+            for (const conn of oauthRes.importedConnections) {
+              const mapped = DISCORD_CONN_TO_PLATFORM[conn.type.toLowerCase()];
+              if (!mapped || !conn.name) continue;
+              try {
+                const sub = await gamingHubApi.syncGamingAccount({
+                  platform: mapped,
+                  handle: conn.name,
+                });
+                await upsertLinkedAccount({
+                  ...sub.telemetry,
+                  rank_label: 'Importada vía Discord',
+                });
+                importedNames.push(`${mapped.toUpperCase()}: ${conn.name}`);
+              } catch {
+                // Skip individual connection errors
+              }
+            }
+          }
+
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
           Alert.alert(
             `${provider.name} conectada`,
             `Sesión verificada como ${oauthRes.handle}.${
               oauthRes.topGames?.length
                 ? ` Juegos detectados: ${oauthRes.topGames.map((g) => g.name).join(', ')}.`
+                : ''
+            }${
+              importedNames.length > 0
+                ? `\n\nCuentas importadas automáticamente:\n• ${importedNames.join('\n• ')}`
                 : ''
             }`,
           );
