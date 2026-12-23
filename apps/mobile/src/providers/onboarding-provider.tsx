@@ -338,13 +338,15 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
             : null;
         const hasCloudState = Boolean(cloud && Object.keys(cloud).length > 0);
 
+        const hasCloudCompleted = Boolean(cloud && cloud.completed === true);
+
         setState((prev) => {
           const base = hasCloudState ? { ...DEFAULT_STATE, ...prev, ...cloud } : prev;
           const mergedLinked = base.linkedAccounts ?? [];
           const cloudDraft = cloud?.profileDraft;
           const next: OnboardingState = {
             ...base,
-            completed: true,
+            completed: hasCloudCompleted || prev.completed,
             linkedAccounts: mergedLinked,
             accountVisibility: base.accountVisibility ?? {},
             topPlayedGames:
@@ -392,14 +394,14 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
               ...(cloud?.notificationPrefs ?? {}),
             },
           };
-          setModalVisible(false);
+          if (hasCloudCompleted || prev.completed) {
+            setModalVisible(false);
+          }
           writeStoredState(next).catch(() => {});
           return next;
         });
       })
-      .catch(() => {
-        setModalVisible(false);
-      });
+      .catch(() => {});
   }, [user?.id, accessToken, authLoading, isHydrated]);
 
   async function persist(next: OnboardingState) {

@@ -20,6 +20,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/athetiks/app-icon';
+import { showArenaAlert } from '@/components/athetiks/arena-dialog-provider';
 import { PlayerAvatar, TeamCrest } from '@/components/athetiks/team-crest';
 import { ActionPill, ProBadge } from '@/components/athetiks/ui-primitives';
 import { LinkedAccountsCard } from '@/components/scrims/linked-accounts-card';
@@ -216,16 +217,19 @@ export function OnboardingFlow() {
     try {
       if (authMode === 'login') {
         await signInWithEmail(email.trim(), password);
-      } else {
-        const res = await signUpWithEmail(email.trim(), password);
-        if (res.needsConfirmation) {
-          Alert.alert(
-            isEn ? 'Confirm your email' : 'Confirma tu correo',
-            isEn
-              ? 'We sent a confirmation link. You can finish setting up your profile right now.'
-              : 'Enviamos un enlace de confirmación. Ya puedes terminar de personalizar tu perfil.',
-          );
-        }
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        // Existing user: OnboardingProvider automatically restores cloud profile and closes modal!
+        return;
+      }
+
+      const res = await signUpWithEmail(email.trim(), password);
+      if (res.needsConfirmation) {
+        showArenaAlert(
+          isEn ? 'Confirm your email' : 'Confirma tu correo',
+          isEn
+            ? 'We sent you a verification link. Confirm it to keep your session signed in automatically.'
+            : 'Te enviamos un enlace de confirmación. Confírmalo para mantener tu sesión iniciada automáticamente.',
+        );
       }
       if (!nickname) {
         setNickname(email.split('@')[0] ?? '');
@@ -233,7 +237,7 @@ export function OnboardingFlow() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       setStep(1);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Auth error');
+      setAuthError(err instanceof Error ? err.message : 'Error de autenticación');
     } finally {
       setAuthBusy(false);
     }
@@ -243,20 +247,24 @@ export function OnboardingFlow() {
     setAuthError(null);
     setAuthBusy(true);
     try {
-      if (provider === 'google') {
-        await signInWithGoogle();
-      } else {
-        await signInWithApple();
+      const signedIn =
+        provider === 'google' ? await signInWithGoogle() : await signInWithApple();
+      if (!signedIn) {
+        return;
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      setStep(1);
+      // If user is signing into an existing account, OnboardingProvider restores cloud state & closes modal.
+      // Only move to personalization wizard if creating a brand-new account.
+      if (authMode === 'signup') {
+        setStep(1);
+      }
     } catch (err) {
       setAuthError(
         err instanceof Error
           ? err.message
           : isEn
-            ? 'Could not sign in right now. You can continue with Email or Explore.'
-            : 'No se pudo completar el acceso. Puedes continuar con Correo o Explorar.',
+            ? 'Could not complete sign in. Try again or use Email.'
+            : 'No se pudo completar el acceso. Intenta de nuevo o usa Correo.',
       );
     } finally {
       setAuthBusy(false);
@@ -271,7 +279,7 @@ export function OnboardingFlow() {
       else setBannerUri(picked.uri);
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     } catch (err) {
-      Alert.alert('Media', err instanceof Error ? err.message : 'Error');
+      showArenaAlert('Media', err instanceof Error ? err.message : 'Error');
     }
   }
 
@@ -491,12 +499,22 @@ export function OnboardingFlow() {
 
                 <View style={{ gap: 8 }}>
                   <Text style={[styles.heroHeadline, { color: theme.text, fontSize: 32, lineHeight: 36 }]}>
-                    {isEn ? 'Welcome to GamingHub' : 'Bienvenido a GamingHub'}
+                    {authMode === 'signup'
+                      ? isEn
+                        ? 'Create your account'
+                        : 'Crea tu cuenta'
+                      : isEn
+                        ? 'Welcome back'
+                        : 'Inicia sesión'}
                   </Text>
                   <Text style={[styles.heroSub, { color: theme.textSecondary, fontSize: 15, lineHeight: 21 }]}>
-                    {isEn
-                      ? 'Live esports, pro setups, scrims, and AI coaching in one place.'
-                      : 'Partidos reales en vivo, setups pro, scrims y Coach IA en un solo lugar.'}
+                    {authMode === 'signup'
+                      ? isEn
+                        ? 'Live esports, pro setups, scrims, and AI coaching saved to your profile.'
+                        : 'Partidos reales en vivo, setups pro, scrims y Coach IA guardados en tu cuenta.'
+                      : isEn
+                        ? 'Sign in to restore your profile, favorite teams, and routines.'
+                        : 'Entra para recuperar tu perfil, equipos favoritos, cuentas y rutinas.'}
                   </Text>
                 </View>
               </View>
@@ -522,7 +540,13 @@ export function OnboardingFlow() {
                     { backgroundColor: theme.text, opacity: authBusy ? 0.6 : 1 },
                   ]}>
                   <Text style={[styles.oauthBtnText, { color: '#0C0E13' }]}>
-                    {isEn ? 'Continue with Google' : 'Continuar con Google'}
+                    {authMode === 'signup'
+                      ? isEn
+                        ? 'Sign up with Google'
+                        : 'Crear cuenta con Google'
+                      : isEn
+                        ? 'Sign in with Google'
+                        : 'Iniciar sesión con Google'}
                   </Text>
                 </Pressable>
 
@@ -538,7 +562,13 @@ export function OnboardingFlow() {
                     },
                   ]}>
                   <Text style={[styles.oauthBtnText, { color: theme.text }]}>
-                    {isEn ? 'Continue with Email' : 'Continuar con Correo'}
+                    {authMode === 'signup'
+                      ? isEn
+                        ? 'Sign up with Email'
+                        : 'Crear cuenta con Correo'
+                      : isEn
+                        ? 'Sign in with Email'
+                        : 'Iniciar sesión con Correo'}
                   </Text>
                 </Pressable>
 
@@ -548,27 +578,6 @@ export function OnboardingFlow() {
                       styles.emailBox,
                       { backgroundColor: theme.backgroundCard, borderColor: theme.border },
                     ]}>
-                    <View style={styles.authModeRow}>
-                      <Pressable onPress={() => setAuthMode('signup')} style={{ flex: 1 }}>
-                        <Text
-                          style={[
-                            styles.authModeTab,
-                            { color: authMode === 'signup' ? theme.accentBright : theme.textMuted },
-                          ]}>
-                          {isEn ? 'Create account' : 'Crear cuenta'}
-                        </Text>
-                      </Pressable>
-                      <Pressable onPress={() => setAuthMode('login')} style={{ flex: 1 }}>
-                        <Text
-                          style={[
-                            styles.authModeTab,
-                            { color: authMode === 'login' ? theme.accentBright : theme.textMuted },
-                          ]}>
-                          {isEn ? 'Sign in' : 'Iniciar sesión'}
-                        </Text>
-                      </Pressable>
-                    </View>
-
                     <TextInput
                       value={email}
                       onChangeText={setEmail}
@@ -624,11 +633,21 @@ export function OnboardingFlow() {
                   <Text style={[styles.errorText, { color: theme.live }]}>{authError}</Text>
                 ) : null}
 
+                {/* Clean Switch Between Create Account (New User) and Sign In (Existing User) */}
                 <Pressable
-                  onPress={() => setStep(1)}
+                  onPress={() => {
+                    setAuthError(null);
+                    setAuthMode((prev) => (prev === 'signup' ? 'login' : 'signup'));
+                  }}
                   style={styles.skipAllBtn}>
                   <Text style={[styles.skipAllText, { color: theme.textSecondary }]}>
-                    {isEn ? 'Explore without an account →' : 'Explorar sin cuenta →'}
+                    {authMode === 'signup'
+                      ? isEn
+                        ? 'Already have an account? Sign in'
+                        : '¿Ya tienes cuenta? Iniciar sesión'
+                      : isEn
+                        ? "Don't have an account? Create account"
+                        : '¿Aún no tienes cuenta? Crear cuenta'}
                   </Text>
                 </Pressable>
               </View>
