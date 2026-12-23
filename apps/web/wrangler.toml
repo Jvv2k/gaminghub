@@ -1,6 +1,12 @@
 # Cloudflare Workers Static Assets — GamingHub Marketing & Beta Landing Page
 name = "gaminghub-web"
 compatibility_date = "2026-12-16"
+workers_dev = true
+
+routes = [
+  { pattern = "gaminghubapp.com/*", zone_name = "gaminghubapp.com" },
+  { pattern = "www.gaminghubapp.com/*", zone_name = "gaminghubapp.com" }
+]
 
 [assets]
 directory = "./public"

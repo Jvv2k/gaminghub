@@ -1,4 +1,4 @@
-const API_BASE = 'https://gaminghub-api.gaminghub-api.workers.dev';
+const API_BASE = 'https://api.gaminghubapp.com';
 
 const state = {
   activeTab: 'matches',

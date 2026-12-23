@@ -16,6 +16,13 @@ name = "gaminghub-api"
 main = "src/worker.ts"
 compatibility_date = "2026-12-16"
 compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+routes = [
+  { pattern = "api.gaminghubapp.com", custom_domain = true },
+  { pattern = "gaminghubapp.com/legal/*", zone_name = "gaminghubapp.com" },
+  { pattern = "gaminghubapp.com/riot.txt", zone_name = "gaminghubapp.com" }
+]
 
 [observability]
 enabled = true
@@ -36,4 +43,4 @@ AI_PROVIDER = "cloudflare"
 CLOUDFLARE_AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 GEMINI_MODEL = "gemini-2.5-flash"
 ESPORTS_SYNC_INTERVAL_MINUTES = "15"
-LIQUIPEDIA_USER_AGENT = "GamingHub/1.0 (https://gaminghub.app; contact@gaminghub.app)"
+LIQUIPEDIA_USER_AGENT = "GamingHub/1.0 (https://gaminghubapp.com; contact@gaminghubapp.com)"
