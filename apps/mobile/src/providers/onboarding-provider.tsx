@@ -34,6 +34,11 @@ export interface AutoTopGameEntry {
   activityLabel: string;
 }
 
+export interface LocalProfilePeripherals {
+  mouse: string;
+  keyboard: string;
+}
+
 export interface LocalProfileDraft {
   nickname: string;
   realName: string;
@@ -43,6 +48,7 @@ export interface LocalProfileDraft {
   secondaryBadge: ProfileStatusBadge | null;
   bio: string;
   socials: LocalProfileSocials;
+  peripherals?: LocalProfilePeripherals;
   avatarPresetColor: string;
   bannerPresetColor: string;
   avatarUri: string | null;
@@ -168,7 +174,7 @@ const DEFAULT_STATE: OnboardingState = {
     widgetFormat: 'head_to_head',
     widgetSize: '4x2',
   },
-  favoriteGameSlugs: ['overwatch-2', 'valorant', 'fortnite'],
+  favoriteGameSlugs: ['valorant', 'counter-strike-2', 'fortnite'],
   followedOrgIds: [],
   followedPlayerIds: [],
   favoriteMatchIds: [],
@@ -179,13 +185,10 @@ const DEFAULT_STATE: OnboardingState = {
   accountVisibility: {},
   topPlayedGames: [],
   myTeam: {
-    teamName: 'OWWC Mexico',
-    teamTag: 'OWWC MX',
-    gameSlug: 'overwatch-2',
-    members: [
-      { handle: 'Jvv', role: 'Flex' },
-      { handle: 'MateoFPS', role: 'Support' },
-    ],
+    teamName: '',
+    teamTag: '',
+    gameSlug: 'valorant',
+    members: [],
   },
   coachProgress: {
     streakDays: 0,
@@ -194,23 +197,27 @@ const DEFAULT_STATE: OnboardingState = {
     dailyChatCount: 0,
     dailyChatDate: TODAY_ISO,
     currentRank: 'Competitivo',
-    targetRank: 'Top 500',
+    targetRank: 'Immortal',
     history: [],
   },
   profileDraft: {
-    nickname: 'Jvv',
-    realName: 'Javier Rodríguez',
+    nickname: '',
+    realName: '',
     countryCode: 'MX',
-    primaryGameSlug: 'overwatch-2',
-    profileBadge: 'developer',
-    secondaryBadge: 'pro_player',
-    bio: 'Fundador de GamingHub · OWWC Mexico.',
+    primaryGameSlug: 'valorant',
+    profileBadge: 'competitive',
+    secondaryBadge: null,
+    bio: '',
     socials: {
       x: '',
       instagram: '',
       discord: '',
       twitch: '',
       youtube: '',
+    },
+    peripherals: {
+      mouse: '',
+      keyboard: '',
     },
     avatarPresetColor: '#FF5A36',
     bannerPresetColor: '#2B1216',
@@ -316,47 +323,116 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Keep persisted Supabase users logged in seamlessly across restarts & hydrate profile from DB
+  // Keep persisted Supabase users logged in seamlessly across restarts & hydrate full cloud state from DB
   useEffect(() => {
     if (authLoading || !isHydrated) return;
     if (!user || !accessToken) return;
-
-    if (!state.completed) {
-      const next = { ...state, completed: true };
-      setState(next);
-      setModalVisible(false);
-      writeStoredState(next).catch(() => {});
-    } else if (modalVisible) {
-      setModalVisible(false);
-    }
 
     gamingHubApi
       .getMyProfile(accessToken)
       .then(({ profile }) => {
         if (!profile) return;
+        const cloud =
+          profile.app_state && typeof profile.app_state === 'object'
+            ? (profile.app_state as Partial<OnboardingState>)
+            : null;
+        const hasCloudState = Boolean(cloud && Object.keys(cloud).length > 0);
+
         setState((prev) => {
+          const base = hasCloudState ? { ...DEFAULT_STATE, ...prev, ...cloud } : prev;
+          const mergedLinked = base.linkedAccounts ?? [];
+          const cloudDraft = cloud?.profileDraft;
           const next: OnboardingState = {
-            ...prev,
+            ...base,
             completed: true,
+            linkedAccounts: mergedLinked,
+            accountVisibility: base.accountVisibility ?? {},
+            topPlayedGames:
+              base.topPlayedGames && base.topPlayedGames.length > 0
+                ? base.topPlayedGames
+                : analyzeTopPlayedGames(mergedLinked),
             profileDraft: {
+              ...DEFAULT_STATE.profileDraft,
               ...prev.profileDraft,
-              nickname: profile.username || prev.profileDraft.nickname,
-              realName: profile.display_name || prev.profileDraft.realName,
-              bio: profile.biography_text ?? prev.profileDraft.bio,
-              avatarUri: profile.avatar_image_address || prev.profileDraft.avatarUri,
-              bannerUri: profile.cover_banner_image_address || prev.profileDraft.bannerUri,
+              ...(cloudDraft ?? {}),
+              nickname:
+                cloudDraft?.nickname ||
+                prev.profileDraft.nickname ||
+                profile.username ||
+                user.email?.split('@')[0] ||
+                'Player',
+              realName:
+                cloudDraft?.realName ||
+                prev.profileDraft.realName ||
+                profile.display_name ||
+                '',
+              bio: cloudDraft?.bio ?? profile.biography_text ?? prev.profileDraft.bio,
+              avatarUri:
+                profile.avatar_image_address ||
+                cloudDraft?.avatarUri ||
+                prev.profileDraft.avatarUri,
+              bannerUri:
+                profile.cover_banner_image_address ||
+                cloudDraft?.bannerUri ||
+                prev.profileDraft.bannerUri,
+              socials: {
+                ...DEFAULT_STATE.profileDraft.socials,
+                ...prev.profileDraft.socials,
+                ...(cloudDraft?.socials ?? {}),
+              },
+              peripherals: {
+                ...DEFAULT_STATE.profileDraft.peripherals!,
+                ...(prev.profileDraft.peripherals ?? {}),
+                ...(cloudDraft?.peripherals ?? {}),
+              },
+            },
+            notificationPrefs: {
+              ...DEFAULT_STATE.notificationPrefs,
+              ...prev.notificationPrefs,
+              ...(cloud?.notificationPrefs ?? {}),
             },
           };
+          setModalVisible(false);
           writeStoredState(next).catch(() => {});
           return next;
         });
       })
-      .catch(() => {});
+      .catch(() => {
+        setModalVisible(false);
+      });
   }, [user?.id, accessToken, authLoading, isHydrated]);
 
   async function persist(next: OnboardingState) {
     setState(next);
     await writeStoredState(next);
+
+    // Sync full user state to Supabase cloud DB so reinstalling or switching phones restores everything!
+    if (accessToken && user) {
+      const safeAppState = {
+        completed: next.completed,
+        favoriteGameSlugs: next.favoriteGameSlugs,
+        followedOrgIds: next.followedOrgIds,
+        followedPlayerIds: next.followedPlayerIds,
+        favoriteMatchIds: next.favoriteMatchIds,
+        linkedAccounts: next.linkedAccounts,
+        accountVisibility: next.accountVisibility,
+        topPlayedGames: next.topPlayedGames,
+        myTeam: next.myTeam,
+        coachProgress: next.coachProgress,
+        notificationPrefs: next.notificationPrefs,
+        localSetups: (next.localSetups ?? []).slice(0, 20),
+        profileDraft: next.profileDraft,
+      };
+      gamingHubApi
+        .updateMyProfile(accessToken, {
+          ...(next.profileDraft.realName && next.profileDraft.realName.trim().length >= 2
+            ? { display_name: next.profileDraft.realName.trim().slice(0, 50) }
+            : {}),
+          biography_text: next.profileDraft.bio?.trim().slice(0, 240) || null,
+          app_state: safeAppState,
+        })
+        .catch(() => {});
+    }
   }
 
   async function completeOnboarding(
@@ -554,7 +630,9 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     setModalVisible(true);
   }
 
+  const devEmails = ['ijxmxsr@gmail.com', 'jvv2k@gmail.com'];
   const isDeveloper =
+    Boolean(user?.email && devEmails.includes(user.email.toLowerCase())) ||
     state.profileDraft.profileBadge === 'developer' ||
     state.profileDraft.secondaryBadge === 'developer';
 

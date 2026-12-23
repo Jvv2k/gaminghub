@@ -19,6 +19,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/athetiks/app-icon';
+import { showArenaAlert } from '@/components/athetiks/arena-dialog-provider';
 import { ScrimsDashboardSkeleton } from '@/components/athetiks/editorial-skeleton';
 import {
   ActionPill,
@@ -196,7 +197,7 @@ export function ScrimmagesScreen() {
       setScrimTeamName('');
       setScrimNotes('');
     },
-    onError: (err) => Alert.alert('Error', err instanceof Error ? err.message : 'Error'),
+    onError: (err) => showArenaAlert('Error', err instanceof Error ? err.message : 'Error'),
   });
 
   const acceptChallengeMutation = useMutation({
@@ -211,7 +212,7 @@ export function ScrimmagesScreen() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       setActiveRoomChallenge(challenge);
     },
-    onError: (err) => Alert.alert('Error', err instanceof Error ? err.message : 'Error'),
+    onError: (err) => showArenaAlert('Error', err instanceof Error ? err.message : 'Error'),
   });
 
   const createLftMutation = useMutation({
@@ -241,7 +242,7 @@ export function ScrimmagesScreen() {
       setLftTitle('');
       setLftBio('');
     },
-    onError: (err) => Alert.alert('Error', err instanceof Error ? err.message : 'Error'),
+    onError: (err) => showArenaAlert('Error', err instanceof Error ? err.message : 'Error'),
   });
 
   const activeFormGame = useMemo(
@@ -291,7 +292,7 @@ export function ScrimmagesScreen() {
       setOpponentName('');
       setNotes('');
     },
-    onError: (err) => Alert.alert('Error', err instanceof Error ? err.message : 'Error'),
+    onError: (err) => showArenaAlert('Error', err instanceof Error ? err.message : 'Error'),
   });
 
   const blockedSet = useMemo(
@@ -331,7 +332,7 @@ export function ScrimmagesScreen() {
   );
 
   function promptModerateUgc(itemId: string, authorName: string, label: string) {
-    Alert.alert(
+    showArenaAlert(
       'Seguridad y moderación',
       `${label} · Tolerancia cero con contenido ofensivo o spam (revisión en <24h).`,
       [

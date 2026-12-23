@@ -21,6 +21,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/athetiks/app-icon';
+import { showArenaAlert } from '@/components/athetiks/arena-dialog-provider';
 import {
   ActionPill,
   AthetiksCard,
@@ -326,9 +327,9 @@ export function CoachScreen() {
       activeRoutine.game_name,
     ).catch(() => {});
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    Alert.alert(
+    showArenaAlert(
       `🔥 +${activeRoutine.available_minutes} min`,
-      `${activeRoutine.plan_title} registrada en tu Progreso semanal.`,
+      `${activeRoutine.plan_title} registrada en tu Progreso semanal y en tu Perfil.`,
     );
   }
 
@@ -925,13 +926,29 @@ export function CoachScreen() {
         visible={proLimitOpen}
         transparent
         animationType="fade"
+        statusBarTranslucent
         onRequestClose={() => setProLimitOpen(false)}>
-        <View style={styles.modalBackdrop}>
+        <View style={[styles.modalBackdrop, { justifyContent: 'flex-end', paddingBottom: 24 }]}>
           <View
             style={[
               styles.modalCard,
-              { backgroundColor: theme.backgroundCard, borderColor: theme.proBorder },
+              {
+                backgroundColor: '#0E1015',
+                borderColor: '#232733',
+                borderRadius: 24,
+                padding: 20,
+              },
             ]}>
+            <View
+              style={{
+                width: 38,
+                height: 4,
+                borderRadius: 2,
+                backgroundColor: '#2B303D',
+                alignSelf: 'center',
+                marginBottom: 4,
+              }}
+            />
             <ProBadge label="GAMINGHUB PRO" />
             <Text style={[styles.modalTitle, { color: theme.text }]}>
               {t('coach.chatLimitTitle')}

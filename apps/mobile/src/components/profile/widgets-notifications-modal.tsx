@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/athetiks/app-icon';
+import { showArenaAlert } from '@/components/athetiks/arena-dialog-provider';
 import { ActionPill, UnderlineTabs } from '@/components/athetiks/ui-primitives';
 import { DisplayFont, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -70,10 +71,10 @@ export function WidgetsAndNotificationsModal({
         setLastSentBanner(`Notificación enviada: ${res.title}`);
         setTimeout(() => setLastSentBanner(null), 3500);
       } else {
-        Alert.alert(res.title, `${res.body}\n\n(Activa permisos de notificación en tu dispositivo para verla en la barra de estado.)`);
+        showArenaAlert(res.title, `${res.body}\n\nActiva los permisos de notificación en los ajustes de tu teléfono para verlas en la barra de estado.`);
       }
     } catch (err) {
-      Alert.alert('Notificaciones', err instanceof Error ? err.message : 'Error');
+      showArenaAlert('Notificaciones', err instanceof Error ? err.message : 'Error');
     } finally {
       setTesting(false);
     }

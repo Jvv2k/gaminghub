@@ -27,6 +27,7 @@ const PROFILE_COLUMNS = `
   membership_status,
   membership_billing_provider,
   membership_expires_at,
+  app_state,
   created_at,
   updated_at
 `;

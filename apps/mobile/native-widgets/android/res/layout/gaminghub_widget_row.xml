@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="6dp"
+    android:background="@drawable/gaminghub_widget_row_bg"
+    android:orientation="vertical"
+    android:paddingLeft="10dp"
+    android:paddingRight="10dp"
+    android:paddingTop="7dp"
+    android:paddingBottom="7dp">
+
+    <!-- Main Broadcast Row: Logo | Home Name | Score/Time | Away Name | Logo -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:id="@+id/row_home_logo"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:background="@drawable/gaminghub_widget_logo_fallback"
+            android:padding="2dp"
+            android:scaleType="fitCenter"
+            android:contentDescription="Home team logo" />
+
+        <TextView
+            android:id="@+id/row_home_name"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="start"
+            android:maxLines="1"
+            android:paddingLeft="7dp"
+            android:paddingRight="4dp"
+            android:text="Team A"
+            android:textColor="#F5F7FA"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/row_center_score"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="46dp"
+            android:gravity="center"
+            android:paddingLeft="6dp"
+            android:paddingRight="6dp"
+            android:text="VS"
+            android:textColor="#FF5500"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/row_away_name"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="end"
+            android:maxLines="1"
+            android:paddingLeft="4dp"
+            android:paddingRight="7dp"
+            android:text="Team B"
+            android:textColor="#F5F7FA"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/row_away_logo"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:background="@drawable/gaminghub_widget_logo_fallback"
+            android:padding="2dp"
+            android:scaleType="fitCenter"
+            android:contentDescription="Away team logo" />
+    </LinearLayout>
+
+    <!-- Micro Meta Line: Game · Status / Favorite -->
+    <TextView
+        android:id="@+id/row_meta_line"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:text="ESPORTS · PRÓXIMO"
+        android:textColor="#7A8291"
+        android:textSize="9sp" />
+</LinearLayout>

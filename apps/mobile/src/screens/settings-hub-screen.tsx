@@ -82,6 +82,7 @@ export function SettingsHubScreen() {
     isDeveloper,
     addLocalSetup,
     removeLocalSetup,
+    updateProfileDraft,
   } = useOnboarding();
 
   const [tab, setTab] = useState<'pro' | 'community'>('pro');
@@ -221,6 +222,16 @@ export function SettingsHubScreen() {
       const peripherals: Record<string, string> = {};
       if (mouseModel.trim()) peripherals.mouse = mouseModel.trim();
       if (keyboardModel.trim()) peripherals.keyboard = keyboardModel.trim();
+
+      if (peripherals.mouse || peripherals.keyboard) {
+        updateProfileDraft({
+          peripherals: {
+            mouse: peripherals.mouse || onboardingState.profileDraft.peripherals?.mouse || '',
+            keyboard:
+              peripherals.keyboard || onboardingState.profileDraft.peripherals?.keyboard || '',
+          },
+        }).catch(() => {});
+      }
 
       if (!accessToken) {
         const localRecord: SettingPresetRecord = {
@@ -1253,13 +1264,29 @@ export function SettingsHubScreen() {
         visible={proLimitOpen}
         transparent
         animationType="fade"
+        statusBarTranslucent
         onRequestClose={() => setProLimitOpen(false)}>
-        <View style={styles.upsellBackdrop}>
+        <View style={[styles.upsellBackdrop, { justifyContent: 'flex-end', paddingBottom: 24 }]}>
           <View
             style={[
               styles.upsellCard,
-              { backgroundColor: theme.backgroundCard, borderColor: theme.proBorder },
+              {
+                backgroundColor: '#0E1015',
+                borderColor: '#232733',
+                borderRadius: 24,
+                padding: 20,
+              },
             ]}>
+            <View
+              style={{
+                width: 38,
+                height: 4,
+                borderRadius: 2,
+                backgroundColor: '#2B303D',
+                alignSelf: 'center',
+                marginBottom: 4,
+              }}
+            />
             <ProBadge label="GAMINGHUB PRO" />
             <Text style={[styles.upsellTitle, { color: theme.text }]}>
               {t('settings.limitTitle')}

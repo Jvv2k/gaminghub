@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 
+import { showArenaAlert } from '@/components/athetiks/arena-dialog-provider';
 import { PlatformLogoBadge } from '@/components/athetiks/platform-logo-badge';
 import {
   ActionPill,
@@ -139,7 +140,7 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
           }
 
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-          Alert.alert(
+          showArenaAlert(
             `${provider.name} conectada`,
             `Cuenta verificada: ${oauthRes.handle}.${
               oauthRes.topGames?.length
@@ -158,7 +159,7 @@ export function LinkedAccountsCard({ compact = false }: { compact?: boolean }) {
           return;
         }
 
-        Alert.alert(
+        showArenaAlert(
           provider.name,
           'No se pudo completar el inicio de sesión oficial. Intenta de nuevo en unos segundos.',
         );

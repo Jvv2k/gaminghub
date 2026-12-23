@@ -21,6 +21,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/athetiks/app-icon';
+import { showArenaAlert } from '@/components/athetiks/arena-dialog-provider';
 import { PlayerAvatar, TeamCrest } from '@/components/athetiks/team-crest';
 import {
   ActionPill,
@@ -682,7 +683,7 @@ export function SetupDetailModal({
                   <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 20, paddingTop: 4 }}>
                     <Pressable
                       onPress={() => {
-                        Alert.alert(
+                        showArenaAlert(
                           'Reportar setup',
                           `¿Deseas reportar "${preset.preset_title}" por contenido ofensivo o spam? Revisamos todos los reportes en menos de 24 horas.`,
                           [
@@ -715,7 +716,7 @@ export function SetupDetailModal({
                     <Pressable
                       onPress={() => {
                         const author = preset.author_display_name || displayName;
-                        Alert.alert(
+                        showArenaAlert(
                           `Bloquear a ${author}`,
                           'Ocultaremos de inmediato todos los setups y publicaciones de este usuario en tu feed.',
                           [
@@ -776,16 +777,32 @@ export function SetupDetailModal({
           visible={claimOpen}
           transparent
           animationType="fade"
+          statusBarTranslucent
           onRequestClose={() => setClaimOpen(false)}>
           <KeyboardAvoidingView
-            style={styles.claimModalBackdrop}
+            style={[styles.claimModalBackdrop, { justifyContent: 'flex-end', paddingBottom: 24 }]}
             behavior="padding"
             keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 24}>
             <View
               style={[
                 styles.claimModalCard,
-                { backgroundColor: theme.backgroundCard, borderColor: theme.border },
+                {
+                  backgroundColor: '#0E1015',
+                  borderColor: '#232733',
+                  borderRadius: 24,
+                  padding: 20,
+                },
               ]}>
+              <View
+                style={{
+                  width: 38,
+                  height: 4,
+                  borderRadius: 2,
+                  backgroundColor: '#2B303D',
+                  alignSelf: 'center',
+                  marginBottom: 4,
+                }}
+              />
               <Text style={[styles.claimModalTitle, { color: theme.text }]}>
                 Verificación Pro Segura · {pro?.in_game_handle}
               </Text>

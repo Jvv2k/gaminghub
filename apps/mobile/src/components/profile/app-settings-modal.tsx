@@ -20,6 +20,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/athetiks/app-icon';
+import { showArenaAlert } from '@/components/athetiks/arena-dialog-provider';
 import { PlatformLogoBadge } from '@/components/athetiks/platform-logo-badge';
 import {
   ActionPill,
@@ -148,11 +149,11 @@ export function AppSettingsModal({
 
   useEffect(() => {
     if (visible) {
-      setNickname(draft.nickname || 'Jvv');
-      setRealName(draft.realName || 'Javier Rodríguez');
+      setNickname(draft.nickname || '');
+      setRealName(draft.realName || '');
       setCountryCode(draft.countryCode || 'MX');
-      setPrimaryGameSlug(draft.primaryGameSlug || 'overwatch-2');
-      const arr: ProfileStatusBadge[] = [draft.profileBadge || 'developer'];
+      setPrimaryGameSlug(draft.primaryGameSlug || 'valorant');
+      const arr: ProfileStatusBadge[] = [draft.profileBadge || 'competitive'];
       if (draft.secondaryBadge && draft.secondaryBadge !== draft.profileBadge) {
         arr.push(draft.secondaryBadge);
       }
@@ -214,14 +215,14 @@ export function AppSettingsModal({
       teamTag: tag.slice(0, 8).toUpperCase(),
     });
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    Alert.alert('Equipo actualizado', `Ahora apareces con [${tag}] ${name} en tu tarjeta.`);
+    showArenaAlert('Equipo actualizado', `Ahora apareces con [${tag}] ${name} en tu tarjeta.`);
   }
 
   async function handleSaveProfile() {
     const primary = selectedBadges[0] ?? 'competitive';
     const secondary = selectedBadges[1] ?? null;
     await updateProfileDraft({
-      nickname: nickname.trim() || 'Jvv',
+      nickname: nickname.trim() || 'Jugador',
       realName: realName.trim(),
       countryCode,
       primaryGameSlug,
@@ -252,10 +253,10 @@ export function AppSettingsModal({
       });
       setFeedbackMsg('');
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      Alert.alert('Reporte Beta enviado', res.message);
+      showArenaAlert('Reporte Beta enviado', res.message);
       if (isDeveloper) adminQuery.refetch();
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'No se pudo enviar');
+      showArenaAlert('Error', err instanceof Error ? err.message : 'No se pudo enviar');
     } finally {
       setSendingFeedback(false);
     }
@@ -267,13 +268,14 @@ export function AppSettingsModal({
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       adminQuery.refetch();
     } catch (err) {
-      Alert.alert('Admin', err instanceof Error ? err.message : 'Error');
+      showArenaAlert('Admin', err instanceof Error ? err.message : 'Error');
+    } finally {
     }
   }
 
   async function handleEmailAuth() {
     if (!email.trim() || password.length < 6) {
-      Alert.alert('Auth', 'Ingresa un correo válido y contraseña de al menos 6 caracteres.');
+      showArenaAlert('Cuenta', 'Ingresa un correo válido y contraseña de al menos 6 caracteres.');
       return;
     }
     try {
@@ -283,12 +285,12 @@ export function AppSettingsModal({
       } else {
         const res = await signUpWithEmail(email.trim(), password);
         if (res.needsConfirmation) {
-          Alert.alert('Cuenta creada', 'Revisa tu correo para confirmar tu sesión.');
+          showArenaAlert('Cuenta creada', 'Revisa tu correo para confirmar tu sesión.');
         }
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Error');
+      showArenaAlert('Error', err instanceof Error ? err.message : 'Error');
     } finally {
       setAuthBusy(false);
     }
@@ -569,14 +571,14 @@ export function AppSettingsModal({
                               Haptics.notificationAsync(
                                 Haptics.NotificationFeedbackType.Success,
                               ).catch(() => {});
-                              Alert.alert(
+                              showArenaAlert(
                                 `${sc.label} conectado`,
                                 `Vinculado como ${oauthRes.handle} y guardado en tu perfil.`,
                               );
                               return;
                             }
                             if (oauthRes.status === 'cancelled') return;
-                            Alert.alert(
+                            showArenaAlert(
                               sc.label,
                               'No se pudo completar el inicio de sesión oficial. También puedes escribir tu usuario abajo.',
                             );
@@ -903,7 +905,7 @@ export function AppSettingsModal({
                 <ActionPill
                   label="Continuar con Google"
                   variant="secondary"
-                  onPress={() => signInWithGoogle().catch((e) => Alert.alert('Google', String(e)))}
+                  onPress={() => signInWithGoogle().catch((e) => showArenaAlert('Google', String(e)))}
                 />
                 {Platform.OS === 'ios' ? (
                   <AppleAuthentication.AppleAuthenticationButton
@@ -911,7 +913,7 @@ export function AppSettingsModal({
                     buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
                     cornerRadius={Radius.sm}
                     style={{ width: '100%', height: 44 }}
-                    onPress={() => signInWithApple().catch((e) => Alert.alert('Apple', String(e)))}
+                    onPress={() => signInWithApple().catch((e) => showArenaAlert('Apple', String(e)))}
                   />
                 ) : null}
               </View>

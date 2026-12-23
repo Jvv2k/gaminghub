@@ -39,6 +39,7 @@ export const UpdateUserProfileSchema = z.object({
   avatar_media_format: z.enum(PROFILE_MEDIA_FORMATS).optional(),
   cover_banner_image_address: z.string().url().nullable().optional(),
   cover_banner_media_format: z.enum(PROFILE_MEDIA_FORMATS).optional(),
+  app_state: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type UpdateUserProfileInput = z.infer<typeof UpdateUserProfileSchema>;

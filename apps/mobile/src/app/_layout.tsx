@@ -11,6 +11,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 
 import AppTabs from '@/components/app-tabs';
+import { ArenaDialogHost } from '@/components/athetiks/arena-dialog-provider';
 import { CinematicLaunchOverlay } from '@/components/cinematic-launch-overlay';
 import { OnboardingFlow } from '@/components/onboarding/onboarding-flow';
 import { Colors } from '@/constants/theme';
@@ -63,10 +64,12 @@ export default function RootLayout() {
         <AuthProvider>
           <OnboardingProvider>
             <ThemeProvider value={ArenaNavigationTheme}>
-              <StatusBar style="light" />
-              <AppTabs />
-              <OnboardingFlow />
-              <CinematicLaunchOverlay />
+              <ArenaDialogHost>
+                <StatusBar style="light" />
+                <AppTabs />
+                <OnboardingFlow />
+                <CinematicLaunchOverlay />
+              </ArenaDialogHost>
             </ThemeProvider>
           </OnboardingProvider>
         </AuthProvider>

@@ -63,6 +63,7 @@ export interface UserProfileRecord {
   membership_status: MembershipStatus;
   membership_billing_provider: MembershipBillingProvider | null;
   membership_expires_at: string | null;
+  app_state?: Record<string, unknown> | null;
 }
 
 export interface ProfilePayloadResponse {

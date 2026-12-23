@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/athetiks/app-icon';
+import { showArenaAlert } from '@/components/athetiks/arena-dialog-provider';
 import { MatchListSkeleton } from '@/components/athetiks/editorial-skeleton';
 import { PlayerAvatar, TeamCrest } from '@/components/athetiks/team-crest';
 import {
@@ -42,6 +43,7 @@ import {
   type UserFollowRecord,
 } from '@/services/api';
 import { syncScheduledMatchNotifications } from '@/services/notifications';
+import { syncAndroidWidgetFavoriteTeams } from '@/widgets/android-widget-favorites';
 import { HomeWidgetPreview } from '@/widgets/home-widget-preview';
 import { persistWidgetSnapshotLocally } from '@/widgets/widget-snapshot-bridge';
 
@@ -189,7 +191,7 @@ export function MatchesScreen() {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     },
     onError: (err) => {
-      Alert.alert(t('matches.favoritesSection'), err instanceof Error ? err.message : 'Error');
+      showArenaAlert(t('matches.favoritesSection'), err instanceof Error ? err.message : 'Error');
     },
   });
 
@@ -281,6 +283,14 @@ export function MatchesScreen() {
     () => matches.filter((m) => isMatchFavorite(m)),
     [matches, favoriteMatchIdsSet, followedOrgIdsSet, followedTagsSet, followedNamesSet],
   );
+
+  // Sync followed teams to native Android Home Screen Widget (`widget_favorites.json`)
+  useEffect(() => {
+    syncAndroidWidgetFavoriteTeams(
+      Array.from(followedTagsSet),
+      Array.from(followedNamesSet),
+    );
+  }, [followedTagsSet, followedNamesSet]);
 
   // Automatically schedule real local notifications (15m before & kickoff) for upcoming favorite/followed matches
   useEffect(() => {

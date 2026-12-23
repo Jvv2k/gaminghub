@@ -18,6 +18,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/athetiks/app-icon';
+import { showArenaAlert } from '@/components/athetiks/arena-dialog-provider';
 import {
   PlatformLogoBadge,
   type BrandLogoId,
@@ -185,7 +186,7 @@ export function ProfileScreen() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       setPaywallOpen(false);
     },
-    onError: (err) => Alert.alert('Error', err instanceof Error ? err.message : 'Error'),
+    onError: (err) => showArenaAlert('Error', err instanceof Error ? err.message : 'Error'),
   });
 
   const deleteAccountMutation = useMutation({
@@ -194,13 +195,13 @@ export function ProfileScreen() {
       queryClient.clear();
       await signOut();
       setSettingsOpen(false);
-      Alert.alert(t('profile.deleteAccount'), 'OK');
+      showArenaAlert(t('profile.deleteAccount'), 'Tu cuenta y datos han sido eliminados.');
     },
-    onError: (err) => Alert.alert('Error', err instanceof Error ? err.message : 'Error'),
+    onError: (err) => showArenaAlert('Error', err instanceof Error ? err.message : 'Error'),
   });
 
   function confirmDeleteAccount() {
-    Alert.alert(t('profile.deleteAccount'), t('profile.legalFooter'), [
+    showArenaAlert(t('profile.deleteAccount'), t('profile.legalFooter'), [
       { text: t('common.cancel'), style: 'cancel' },
       {
         text: t('common.delete'),
@@ -242,19 +243,19 @@ export function ProfileScreen() {
       );
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (err) {
-      Alert.alert('Media', err instanceof Error ? err.message : 'Error');
+      showArenaAlert('Media', err instanceof Error ? err.message : 'Error');
     }
   }
 
-  const nickname = draft.nickname || profile?.username || 'Jvv';
-  const realName = draft.realName || profile?.display_name || 'Javier Rodríguez';
+  const nickname = draft.nickname || profile?.username || 'Jugador';
+  const realName = draft.realName || profile?.display_name || '';
   const countryCode = draft.countryCode || 'MX';
   const primaryGame =
     games.find((g) => g.slug === draft.primaryGameSlug) ??
-    games.find((g) => g.slug === 'overwatch-2') ?? {
-      id: 'game-ow2',
-      slug: 'overwatch-2',
-      full_name: 'Overwatch 2',
+    games.find((g) => g.slug === 'valorant') ?? {
+      id: 'game-valorant',
+      slug: 'valorant',
+      full_name: 'Valorant',
     };
 
   const avatarUri = profile?.avatar_image_address || draft.avatarUri;
@@ -276,6 +277,39 @@ export function ProfileScreen() {
   const myTeam = onboardingState.myTeam;
   const coachProgress = onboardingState.coachProgress;
   const activeSetup = (accessToken ? myPresetsQuery.data?.presets : onboardingState.localSetups)?.[0] ?? null;
+
+  const userPeripherals = useMemo(() => {
+    const setupPeriphs = (activeSetup?.peripherals_configuration ?? {}) as Record<string, string>;
+    const mouse = setupPeriphs.mouse || draft.peripherals?.mouse || '';
+    const keyboard = setupPeriphs.keyboard || draft.peripherals?.keyboard || '';
+    return { mouse, keyboard, hasAny: Boolean(mouse || keyboard) };
+  }, [activeSetup, draft.peripherals]);
+
+  const topCoachRoutines = useMemo(() => {
+    const history = coachProgress?.history ?? [];
+    const grouped = new Map<
+      string,
+      { title: string; gameName: string; sessions: number; totalMinutes: number }
+    >();
+    for (const item of history) {
+      const key = `${item.gameName}::${item.title}`;
+      const existing = grouped.get(key);
+      if (existing) {
+        existing.sessions += 1;
+        existing.totalMinutes += item.minutes;
+      } else {
+        grouped.set(key, {
+          title: item.title,
+          gameName: item.gameName,
+          sessions: 1,
+          totalMinutes: item.minutes,
+        });
+      }
+    }
+    return Array.from(grouped.values())
+      .sort((a, b) => b.sessions - a.sessions || b.totalMinutes - a.totalMinutes)
+      .slice(0, 3);
+  }, [coachProgress?.history]);
 
   const favoriteGamesList = useMemo(() => {
     const slugs = onboardingState.favoriteGameSlugs ?? [];
@@ -384,7 +418,7 @@ export function ProfileScreen() {
           } else {
             Clipboard.setStringAsync(handle);
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-            Alert.alert('Discord', `${handle} · ${t('common.copied')}`);
+            showArenaAlert('Discord', `${handle} · ${t('common.copied')}`);
           }
         },
       });
@@ -402,7 +436,7 @@ export function ProfileScreen() {
     }
     await Clipboard.setStringAsync(account.handle);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-    Alert.alert('Discord', `${account.handle} · ${t('common.copied')}`);
+    showArenaAlert('Discord', `${account.handle} · ${t('common.copied')}`);
   }
 
   async function handleNativeShareCard() {
@@ -730,6 +764,150 @@ export function ProfileScreen() {
             </View>
           </View>
         ) : null}
+
+        {/* PERIPHERALS SECTION (MOUSE & KEYBOARD) */}
+        <View style={styles.posterSection}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Periféricos</Text>
+            {!visitorPreview ? (
+              <Pressable onPress={() => router.push('/settings-hub')} hitSlop={8}>
+                <Text style={styles.sectionAction}>Editar</Text>
+              </Pressable>
+            ) : null}
+          </View>
+
+          {userPeripherals.hasAny ? (
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Pressable
+                onPress={() => router.push('/settings-hub')}
+                style={{
+                  flex: 1,
+                  backgroundColor: '#0D0F14',
+                  borderColor: '#1E2128',
+                  borderWidth: 1,
+                  borderRadius: 12,
+                  padding: 12,
+                  gap: 6,
+                }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <AppIcon
+                    name={{ ios: 'computermouse.fill', android: 'mouse', web: 'mouse' }}
+                    size={14}
+                    color="#FF5500"
+                  />
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#7A8291', letterSpacing: 0.4 }}>
+                    MOUSE
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#F5F7FA' }} numberOfLines={2}>
+                  {userPeripherals.mouse || 'Sin configurar'}
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={() => router.push('/settings-hub')}
+                style={{
+                  flex: 1,
+                  backgroundColor: '#0D0F14',
+                  borderColor: '#1E2128',
+                  borderWidth: 1,
+                  borderRadius: 12,
+                  padding: 12,
+                  gap: 6,
+                }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <AppIcon
+                    name={{ ios: 'keyboard.fill', android: 'keyboard', web: 'keyboard' }}
+                    size={14}
+                    color="#A78BFA"
+                  />
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#7A8291', letterSpacing: 0.4 }}>
+                    TECLADO
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#F5F7FA' }} numberOfLines={2}>
+                  {userPeripherals.keyboard || 'Sin configurar'}
+                </Text>
+              </Pressable>
+            </View>
+          ) : !visitorPreview ? (
+            <Pressable
+              onPress={() => router.push('/settings-hub')}
+              style={styles.emptyStatsRow}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.emptyStatsTitle}>Agrega tu Mouse y Teclado</Text>
+                <Text style={styles.emptyStatsSub}>
+                  Crea tu setup competitivo y muestra tus periféricos aquí.
+                </Text>
+              </View>
+              <AppIcon
+                name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+                size={16}
+                color="#676F7D"
+              />
+            </Pressable>
+          ) : null}
+        </View>
+
+        {/* COACH ROUTINES SECTION (MOST USED / CREATED) */}
+        <View style={styles.posterSection}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Rutinas y entrenamiento</Text>
+            {!visitorPreview ? (
+              <Pressable onPress={() => router.push('/coach')} hitSlop={8}>
+                <Text style={styles.sectionAction}>Abrir Coach</Text>
+              </Pressable>
+            ) : null}
+          </View>
+
+          {topCoachRoutines.length > 0 ? (
+            <View style={{ gap: 8 }}>
+              {topCoachRoutines.map((r) => (
+                <Pressable
+                  key={`${r.gameName}-${r.title}`}
+                  onPress={() => router.push('/coach')}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    backgroundColor: '#0D0F14',
+                    borderColor: '#1E2128',
+                    borderWidth: 1,
+                    borderRadius: 12,
+                    paddingHorizontal: 14,
+                    paddingVertical: 12,
+                    gap: 10,
+                  }}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '700', color: '#F5F7FA' }} numberOfLines={1}>
+                      {r.title}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: '#7A8291' }}>
+                      {r.gameName} · {r.sessions} {r.sessions === 1 ? 'sesión' : 'sesiones'} · {r.totalMinutes} min
+                    </Text>
+                  </View>
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#FF5500' }}>
+                    🔥 {coachProgress?.streakDays ?? 0}d
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : !visitorPreview ? (
+            <Pressable onPress={() => router.push('/coach')} style={styles.emptyStatsRow}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.emptyStatsTitle}>Sin rutinas completadas todavía</Text>
+                <Text style={styles.emptyStatsSub}>
+                  Genera y completa tu rutina en Coach IA para mostrar aquí las que más usas.
+                </Text>
+              </View>
+              <AppIcon
+                name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+                size={16}
+                color="#676F7D"
+              />
+            </Pressable>
+          ) : null}
+        </View>
 
         {/* ACTIVE SETUP ROW */}
         <Pressable
