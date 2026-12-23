@@ -18,6 +18,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/athetiks/app-icon';
+import {
+  PlatformLogoBadge,
+  type BrandLogoId,
+} from '@/components/athetiks/platform-logo-badge';
 import { ProPaywallModal } from '@/components/athetiks/pro-paywall-modal';
 import { ActionPill, StatStrip } from '@/components/athetiks/ui-primitives';
 import { AppSettingsModal } from '@/components/profile/app-settings-modal';
@@ -333,10 +337,9 @@ export function ProfileScreen() {
   const visibleLogoBadges = useMemo(() => {
     const items: Array<{
       key: string;
-      abbr: string;
+      brandId: BrandLogoId;
       label: string;
       handle: string;
-      color: string;
       onPress: () => void;
     }> = [];
 
@@ -344,37 +347,36 @@ export function ProfileScreen() {
       const meta = PLATFORM_META[acc.platform];
       items.push({
         key: `acc-${acc.platform}`,
-        abbr: meta.abbr,
+        brandId: acc.platform,
         label: meta.label,
         handle: acc.handle,
-        color: meta.color,
         onPress: () => handleOpenAccountProfile(acc),
       });
     }
 
     const socialDefs: Array<{
       id: keyof typeof socials;
-      abbr: string;
+      brandId: BrandLogoId;
       label: string;
-      color: string;
       buildUrl: (h: string) => string | null;
     }> = [
-      { id: 'x', abbr: 'X', label: 'X', color: '#E5E7EB', buildUrl: (h) => `https://x.com/${encodeURIComponent(h.replace(/^@/, ''))}` },
-      { id: 'instagram', abbr: 'IG', label: 'Instagram', color: '#F472B6', buildUrl: (h) => `https://instagram.com/${encodeURIComponent(h.replace(/^@/, ''))}` },
-      { id: 'twitch', abbr: 'TW', label: 'Twitch', color: '#A78BFA', buildUrl: (h) => `https://twitch.tv/${encodeURIComponent(h.replace(/^@/, ''))}` },
-      { id: 'youtube', abbr: 'YT', label: 'YouTube', color: '#F87171', buildUrl: (h) => `https://youtube.com/@${encodeURIComponent(h.replace(/^@/, ''))}` },
-      { id: 'discord', abbr: 'DSC', label: 'Discord', color: '#818CF8', buildUrl: () => null },
+      { id: 'x', brandId: 'x', label: 'X', buildUrl: (h) => `https://x.com/${encodeURIComponent(h.replace(/^@/, ''))}` },
+      { id: 'instagram', brandId: 'instagram', label: 'Instagram', buildUrl: (h) => `https://instagram.com/${encodeURIComponent(h.replace(/^@/, ''))}` },
+      { id: 'twitch', brandId: 'twitch', label: 'Twitch', buildUrl: (h) => `https://twitch.tv/${encodeURIComponent(h.replace(/^@/, ''))}` },
+      { id: 'youtube', brandId: 'youtube', label: 'YouTube', buildUrl: (h) => `https://youtube.com/@${encodeURIComponent(h.replace(/^@/, ''))}` },
+      { id: 'discord', brandId: 'discord', label: 'Discord', buildUrl: () => null },
     ];
 
     for (const s of socialDefs) {
       const handle = socials[s.id]?.trim();
       if (!handle || visibilityMap[`social:${s.id}`] === false) continue;
+      // Avoid duplicating Discord logo if already linked as gaming account
+      if (s.id === 'discord' && items.some((i) => i.brandId === 'discord')) continue;
       items.push({
         key: `social-${s.id}`,
-        abbr: s.abbr,
+        brandId: s.brandId,
         label: s.label,
         handle,
-        color: s.color,
         onPress: () => {
           const url = s.buildUrl(handle);
           if (url) {
@@ -592,11 +594,8 @@ export function ProfileScreen() {
                   <Pressable
                     key={item.key}
                     onPress={item.onPress}
-                    accessibilityLabel={`${item.label}: ${item.handle}`}
-                    style={styles.socialCircleBtn}>
-                    <Text style={[styles.socialCircleAbbr, { color: item.color }]}>
-                      {item.abbr}
-                    </Text>
+                    accessibilityLabel={`${item.label}: ${item.handle}`}>
+                    <PlatformLogoBadge id={item.brandId} size={42} circular />
                   </Pressable>
                 ))}
                 {!visitorPreview ? (
@@ -753,30 +752,6 @@ export function ProfileScreen() {
             color="#676F7D"
           />
         </Pressable>
-
-        {/* SETTINGS ENTRY ROW */}
-        {!visitorPreview ? (
-          <Pressable
-            onPress={() => setSettingsOpen(true)}
-            style={({ pressed }) => [
-              styles.cleanRow,
-              pressed && { backgroundColor: '#0B0D12' },
-            ]}>
-            <View style={{ flex: 1, gap: 3 }}>
-              <Text style={styles.rowValue}>Configuración de la app</Text>
-              <Text style={styles.rowCaption}>
-                {isDeveloper
-                  ? 'Cuentas OAuth · Equipo · Alertas · Panel Admin Dev · Privacidad'
-                  : 'Cuentas OAuth · Equipo · Alertas · Pro · Privacidad'}
-              </Text>
-            </View>
-            <AppIcon
-              name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
-              size={16}
-              color="#676F7D"
-            />
-          </Pressable>
-        ) : null}
       </ScrollView>
 
       <AppSettingsModal

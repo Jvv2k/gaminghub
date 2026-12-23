@@ -20,6 +20,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/athetiks/app-icon';
+import { PlatformLogoBadge } from '@/components/athetiks/platform-logo-badge';
 import {
   ActionPill,
   AthetiksCard,
@@ -546,44 +547,51 @@ export function AppSettingsModal({
             {SOCIAL_CONFIGS.map((sc) => {
               const visKey = `social:${sc.key}`;
               const isVisible = visibilityMap[visKey] !== false;
+              const supportsLiveOAuth =
+                sc.key === 'twitch' || sc.key === 'discord' || sc.key === 'youtube';
               return (
                 <View key={sc.key} style={styles.socialEditRow}>
                   <View style={styles.rowBetween}>
-                    <Text style={[styles.rowLabel, { color: theme.text }]}>{sc.label}</Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                      <Pressable
-                        onPress={async () => {
-                          if (
-                            sc.key === 'twitch' ||
-                            sc.key === 'discord' ||
-                            sc.key === 'x' ||
-                            sc.key === 'youtube'
-                          ) {
+                      <PlatformLogoBadge id={sc.key} size={30} />
+                      <Text style={[styles.rowLabel, { color: theme.text }]}>{sc.label}</Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      {supportsLiveOAuth ? (
+                        <Pressable
+                          onPress={async () => {
                             const oauthRes = await launchOfficialOAuthConnect(sc.key);
                             if (oauthRes.status === 'connected' && oauthRes.handle) {
-                              setSocials((prev) => ({ ...prev, [sc.key]: oauthRes.handle! }));
+                              const cleanedHandle = oauthRes.handle.replace(/^@/, '');
+                              const nextSocials = { ...socials, [sc.key]: cleanedHandle };
+                              setSocials(nextSocials);
+                              await updateProfileDraft({ socials: nextSocials });
                               Haptics.notificationAsync(
                                 Haptics.NotificationFeedbackType.Success,
                               ).catch(() => {});
                               Alert.alert(
-                                `${sc.label} verificado`,
-                                `Sesión iniciada como ${oauthRes.handle}. Guarda para mostrarlo en tu perfil.`,
+                                `${sc.label} conectado`,
+                                `Vinculado como ${oauthRes.handle} y guardado en tu perfil.`,
                               );
                               return;
                             }
                             if (oauthRes.status === 'cancelled') return;
                             Alert.alert(
-                              `${sc.label} OAuth`,
-                              oauthRes.reason ??
-                                'Inicia sesión en la app y pega tu usuario aquí.',
+                              sc.label,
+                              'No se pudo completar el inicio de sesión oficial. También puedes escribir tu usuario abajo.',
                             );
-                          }
-                          openExternalStreamOrApp(sc.authUrl);
-                        }}>
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: theme.accentBright }}>
-                          {sc.key === 'instagram' ? 'Abrir app' : 'Iniciar sesión'}
-                        </Text>
-                      </Pressable>
+                          }}>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: theme.accentBright }}>
+                            Iniciar sesión
+                          </Text>
+                        </Pressable>
+                      ) : (
+                        <Pressable onPress={() => openExternalStreamOrApp(sc.authUrl)}>
+                          <Text style={{ fontSize: 12, fontWeight: '600', color: theme.textMuted }}>
+                            Abrir ↗
+                          </Text>
+                        </Pressable>
+                      )}
                       <Switch
                         value={isVisible}
                         onValueChange={() => toggleAccountVisibility(visKey)}

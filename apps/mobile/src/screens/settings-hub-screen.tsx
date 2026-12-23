@@ -34,6 +34,10 @@ import {
   UnderlineTabs,
 } from '@/components/athetiks/ui-primitives';
 import { SetupDetailModal } from '@/components/setups/setup-detail-modal';
+import {
+  PRO_COMPETITIVE_KEYBOARDS,
+  PRO_COMPETITIVE_MICE,
+} from '@/constants/competitive-peripherals';
 import { DisplayFont, getGameAccentColor, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/providers/auth-provider';
@@ -102,6 +106,8 @@ export function SettingsHubScreen() {
   const [refreshHzText, setRefreshHzText] = useState('240');
   const [mouseModel, setMouseModel] = useState('');
   const [keyboardModel, setKeyboardModel] = useState('');
+  const [peripheralPickerKind, setPeripheralPickerKind] = useState<'mouse' | 'keyboard' | null>(null);
+  const [peripheralSearch, setPeripheralSearch] = useState('');
   const [controllerDeadzone, setControllerDeadzone] = useState('0.05');
   const [cameraFov, setCameraFov] = useState('110');
 
@@ -1023,38 +1029,81 @@ export function SettingsHubScreen() {
               ]}
             />
 
-            {/* Peripherals (ONLY Mouse & Keyboard) */}
+            {/* Peripherals (ONLY Mouse & Keyboard — Interactive Competitive Picker Modal #8) */}
             <Text style={[styles.formSectionHeading, { color: theme.textSecondary }]}>
               {t('settings.sectionPeripherals')}
             </Text>
-            <TextInput
-              value={mouseModel}
-              onChangeText={setMouseModel}
-              placeholder={t('settings.mousePlaceholder')}
-              placeholderTextColor={theme.textMuted}
+            <Pressable
+              onPress={() => {
+                setPeripheralSearch('');
+                setPeripheralPickerKind('mouse');
+              }}
               style={[
                 styles.input,
                 {
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
                   backgroundColor: theme.backgroundCard,
-                  borderColor: theme.border,
-                  color: theme.text,
+                  borderColor: mouseModel ? theme.accentBorder : theme.border,
                 },
-              ]}
-            />
-            <TextInput
-              value={keyboardModel}
-              onChangeText={setKeyboardModel}
-              placeholder={t('settings.keyboardPlaceholder')}
-              placeholderTextColor={theme.textMuted}
+              ]}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textMuted }}>
+                  MOUSE COMPETITIVO
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 14,
+                    fontWeight: mouseModel ? '700' : '500',
+                    color: mouseModel ? theme.text : theme.textMuted,
+                  }}
+                  numberOfLines={1}>
+                  {mouseModel || 'Elegir mouse (Superlight 2, Viper V3 Pro, ULX...)'}
+                </Text>
+              </View>
+              <AppIcon
+                name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+                size={16}
+                color={theme.textMuted}
+              />
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                setPeripheralSearch('');
+                setPeripheralPickerKind('keyboard');
+              }}
               style={[
                 styles.input,
                 {
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
                   backgroundColor: theme.backgroundCard,
-                  borderColor: theme.border,
-                  color: theme.text,
+                  borderColor: keyboardModel ? theme.accentBorder : theme.border,
                 },
-              ]}
-            />
+              ]}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: theme.textMuted }}>
+                  TECLADO COMPETITIVO
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 14,
+                    fontWeight: keyboardModel ? '700' : '500',
+                    color: keyboardModel ? theme.text : theme.textMuted,
+                  }}
+                  numberOfLines={1}>
+                  {keyboardModel || 'Elegir teclado (Wooting 60HE+, Huntsman V3 Pro...)'}
+                </Text>
+              </View>
+              <AppIcon
+                name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+                size={16}
+                color={theme.textMuted}
+              />
+            </Pressable>
 
             <ActionPill
               label={
@@ -1066,6 +1115,137 @@ export function SettingsHubScreen() {
           </ScrollView>
           </KeyboardAvoidingView>
         </SafeAreaView>
+
+        {/* Competitive Peripherals Picker Modal (Pro Mice & Keyboards) */}
+        <Modal
+          visible={Boolean(peripheralPickerKind)}
+          animationType="slide"
+          transparent
+          onRequestClose={() => setPeripheralPickerKind(null)}>
+          <KeyboardAvoidingView
+            style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.78)', justifyContent: 'flex-end' }}
+            behavior="padding">
+            <View
+              style={{
+                maxHeight: '84%',
+                backgroundColor: '#0E1015',
+                borderTopLeftRadius: 24,
+                borderTopRightRadius: 24,
+                borderTopWidth: 1,
+                borderColor: theme.border,
+                padding: 18,
+                gap: 12,
+              }}>
+              <View style={styles.rowBetween}>
+                <Text style={[styles.modalTitle, { color: theme.text }]}>
+                  {peripheralPickerKind === 'mouse'
+                    ? 'Mouse competitivos'
+                    : 'Teclados competitivos'}
+                </Text>
+                <Pressable onPress={() => setPeripheralPickerKind(null)} hitSlop={10}>
+                  <Text style={[styles.cancelText, { color: theme.accentBright }]}>Cerrar</Text>
+                </Pressable>
+              </View>
+
+              <TextInput
+                value={peripheralSearch}
+                onChangeText={setPeripheralSearch}
+                placeholder={
+                  peripheralPickerKind === 'mouse'
+                    ? 'Buscar o escribir modelo (ej. Superlight, Zowie, Pulsar)...'
+                    : 'Buscar o escribir modelo (ej. Wooting, Huntsman, Apex Pro)...'
+                }
+                placeholderTextColor={theme.textMuted}
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: '#161922',
+                    borderColor: theme.border,
+                    color: theme.text,
+                  },
+                ]}
+              />
+
+              {peripheralSearch.trim().length >= 2 ? (
+                <Pressable
+                  onPress={() => {
+                    const customVal = peripheralSearch.trim();
+                    if (peripheralPickerKind === 'mouse') setMouseModel(customVal);
+                    else setKeyboardModel(customVal);
+                    Haptics.selectionAsync().catch(() => {});
+                    setPeripheralPickerKind(null);
+                  }}
+                  style={{
+                    padding: 12,
+                    borderRadius: Radius.md,
+                    backgroundColor: theme.accentSoft,
+                    borderWidth: 1,
+                    borderColor: theme.accentBorder,
+                  }}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: theme.accentBright }}>
+                    + Usar "{peripheralSearch.trim()}"
+                  </Text>
+                </Pressable>
+              ) : null}
+
+              <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, paddingBottom: 32 }}>
+                {(peripheralPickerKind === 'mouse'
+                  ? PRO_COMPETITIVE_MICE
+                  : PRO_COMPETITIVE_KEYBOARDS
+                )
+                  .filter((item) => {
+                    const q = peripheralSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      item.name.toLowerCase().includes(q) ||
+                      item.brand.toLowerCase().includes(q) ||
+                      item.specs.toLowerCase().includes(q)
+                    );
+                  })
+                  .map((item) => {
+                    const selected =
+                      (peripheralPickerKind === 'mouse' ? mouseModel : keyboardModel) === item.name;
+                    return (
+                      <Pressable
+                        key={item.id}
+                        onPress={() => {
+                          if (peripheralPickerKind === 'mouse') setMouseModel(item.name);
+                          else setKeyboardModel(item.name);
+                          Haptics.selectionAsync().catch(() => {});
+                          setPeripheralPickerKind(null);
+                        }}
+                        style={{
+                          paddingHorizontal: 14,
+                          paddingVertical: 12,
+                          borderRadius: Radius.md,
+                          backgroundColor: selected ? theme.accentSoft : '#161922',
+                          borderWidth: 1,
+                          borderColor: selected ? theme.accent : theme.border,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 10,
+                        }}>
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text style={{ fontSize: 14, fontWeight: '700', color: theme.text }}>
+                            {item.name}
+                          </Text>
+                          <Text style={{ fontSize: 11, color: theme.textMuted }}>{item.specs}</Text>
+                        </View>
+                        {selected ? (
+                          <AppIcon
+                            name={{ ios: 'checkmark', android: 'check', web: 'check' }}
+                            size={16}
+                            color={theme.accentBright}
+                          />
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
+              </ScrollView>
+            </View>
+          </KeyboardAvoidingView>
+        </Modal>
       </Modal>
 
       {/* GamingHub Pro 10-Setup Limit Upsell Modal */}

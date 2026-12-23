@@ -1,12 +1,13 @@
-import * as SecureStore from 'expo-secure-store';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Platform } from 'react-native';
 
-import type {
-  GamingPlatformId,
-  LinkedAccountTelemetry,
-  SettingPresetRecord,
+import { useAuth } from '@/providers/auth-provider';
+import {
+  gamingHubApi,
+  type GamingPlatformId,
+  type LinkedAccountTelemetry,
+  type SettingPresetRecord,
 } from '@/services/api';
+import { chunkedSecureStorage } from '@/services/chunked-secure-storage';
 
 const ONBOARDING_STORAGE_KEY = 'gaminghub_onboarding_state_v1';
 
@@ -253,10 +254,7 @@ const OnboardingContext = createContext<OnboardingContextValue | null>(null);
 
 async function readStoredState(): Promise<OnboardingState | null> {
   try {
-    const raw =
-      Platform.OS === 'web'
-        ? globalThis.localStorage?.getItem(ONBOARDING_STORAGE_KEY)
-        : await SecureStore.getItemAsync(ONBOARDING_STORAGE_KEY);
+    const raw = await chunkedSecureStorage.getItem(ONBOARDING_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<OnboardingState>;
     const mergedLinked = parsed.linkedAccounts ?? [];
@@ -289,18 +287,14 @@ async function readStoredState(): Promise<OnboardingState | null> {
 
 async function writeStoredState(next: OnboardingState): Promise<void> {
   try {
-    const serialized = JSON.stringify(next);
-    if (Platform.OS === 'web') {
-      globalThis.localStorage?.setItem(ONBOARDING_STORAGE_KEY, serialized);
-    } else {
-      await SecureStore.setItemAsync(ONBOARDING_STORAGE_KEY, serialized);
-    }
+    await chunkedSecureStorage.setItem(ONBOARDING_STORAGE_KEY, JSON.stringify(next));
   } catch {
     // Non-fatal persistence error
   }
 }
 
 export function OnboardingProvider({ children }: { children: ReactNode }) {
+  const { user, accessToken, isLoading: authLoading } = useAuth();
   const [state, setState] = useState<OnboardingState>(DEFAULT_STATE);
   const [isHydrated, setIsHydrated] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
@@ -311,9 +305,9 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       if (!mounted) return;
       if (stored) {
         setState(stored);
-        setModalVisible(!stored.completed);
+        setModalVisible(!stored.completed && !user);
       } else {
-        setModalVisible(true);
+        setModalVisible(!user);
       }
       setIsHydrated(true);
     });
@@ -321,6 +315,44 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
       mounted = false;
     };
   }, []);
+
+  // Keep persisted Supabase users logged in seamlessly across restarts & hydrate profile from DB
+  useEffect(() => {
+    if (authLoading || !isHydrated) return;
+    if (!user || !accessToken) return;
+
+    if (!state.completed) {
+      const next = { ...state, completed: true };
+      setState(next);
+      setModalVisible(false);
+      writeStoredState(next).catch(() => {});
+    } else if (modalVisible) {
+      setModalVisible(false);
+    }
+
+    gamingHubApi
+      .getMyProfile(accessToken)
+      .then(({ profile }) => {
+        if (!profile) return;
+        setState((prev) => {
+          const next: OnboardingState = {
+            ...prev,
+            completed: true,
+            profileDraft: {
+              ...prev.profileDraft,
+              nickname: profile.username || prev.profileDraft.nickname,
+              realName: profile.display_name || prev.profileDraft.realName,
+              bio: profile.biography_text ?? prev.profileDraft.bio,
+              avatarUri: profile.avatar_image_address || prev.profileDraft.avatarUri,
+              bannerUri: profile.cover_banner_image_address || prev.profileDraft.bannerUri,
+            },
+          };
+          writeStoredState(next).catch(() => {});
+          return next;
+        });
+      })
+      .catch(() => {});
+  }, [user?.id, accessToken, authLoading, isHydrated]);
 
   async function persist(next: OnboardingState) {
     setState(next);

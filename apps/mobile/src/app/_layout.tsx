@@ -60,16 +60,16 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
-        <OnboardingProvider>
-          <AuthProvider>
+        <AuthProvider>
+          <OnboardingProvider>
             <ThemeProvider value={ArenaNavigationTheme}>
               <StatusBar style="light" />
               <AppTabs />
               <OnboardingFlow />
               <CinematicLaunchOverlay />
             </ThemeProvider>
-          </AuthProvider>
-        </OnboardingProvider>
+          </OnboardingProvider>
+        </AuthProvider>
       </I18nProvider>
     </QueryClientProvider>
   );

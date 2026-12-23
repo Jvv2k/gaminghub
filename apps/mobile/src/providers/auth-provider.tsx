@@ -71,20 +71,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         skipBrowserRedirect: Platform.OS !== 'web',
       },
     });
-    if (error) throw new Error(error.message);
+    if (error) {
+      if (error.message.toLowerCase().includes('provider is not enabled')) {
+        throw new Error(
+          'Falta activar Google en Supabase (Authentication → Providers → Google). Mientras tanto puedes entrar con Correo.',
+        );
+      }
+      throw new Error(error.message);
+    }
     if (Platform.OS === 'web' || !data?.url) return;
 
     const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
     if (result.type === 'success' && result.url) {
-      const parsed = new URL(result.url);
-      const code = parsed.searchParams.get('code');
-      if (code) {
-        const { error: exchangeErr } = await supabase.auth.exchangeCodeForSession(code);
+      // Safe cross-platform query & fragment extraction (no Hermes custom-scheme URL issues)
+      const parsed = Linking.parse(result.url);
+      const qParams = (parsed.queryParams ?? {}) as Record<string, string | undefined>;
+      const errDesc = qParams.error_description || qParams.error;
+      if (errDesc) {
+        if (errDesc.toLowerCase().includes('provider is not enabled')) {
+          throw new Error(
+            'Falta activar Google en Supabase (Authentication → Providers → Google). Mientras tanto puedes entrar con Correo.',
+          );
+        }
+        throw new Error(decodeURIComponent(errDesc));
+      }
+
+      if (qParams.code) {
+        const { error: exchangeErr } = await supabase.auth.exchangeCodeForSession(qParams.code);
         if (exchangeErr) throw new Error(exchangeErr.message);
         return;
       }
-      const fragment = result.url.split('#')[1];
-      if (fragment) {
+
+      const hashIndex = result.url.indexOf('#');
+      if (hashIndex !== -1) {
+        const fragment = result.url.slice(hashIndex + 1);
         const params = new URLSearchParams(fragment);
         const access_token = params.get('access_token');
         const refresh_token = params.get('refresh_token');

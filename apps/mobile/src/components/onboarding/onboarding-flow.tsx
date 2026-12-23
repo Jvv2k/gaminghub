@@ -458,208 +458,177 @@ export function OnboardingFlow() {
             </View>
           ) : null}
 
-          {/* STEP 0: WELCOME & REGISTER NOW */}
+          {/* STEP 0: MINIMALIST OLED WELCOME & SIGN IN (#1 & #4) */}
           {step === 'welcome' ? (
             <ScrollView
-              contentContainerStyle={styles.scrollBody}
+              contentContainerStyle={[
+                styles.scrollBody,
+                { flexGrow: 1, justifyContent: 'space-between', paddingVertical: Spacing.four },
+              ]}
               keyboardShouldPersistTaps="handled">
-              <View
-                style={[
-                  styles.welcomeHero,
-                  { backgroundColor: theme.backgroundCard, borderColor: theme.border },
-                ]}>
-                <Image
-                  source={require('@/assets/images/launch-arena-bg.jpg')}
-                  style={styles.fillAbs}
-                  contentFit="cover"
-                />
-                <View style={styles.heroScrim} />
-                <View style={styles.welcomeHeroContent}>
-                  <View style={[styles.livePill, { backgroundColor: theme.accentSoft }]}>
-                    <View style={[styles.liveDot, { backgroundColor: theme.accent }]} />
-                    <Text style={[styles.livePillText, { color: theme.accentBright }]}>
-                      {isEn ? '34+ COMPETITIVE TITLES' : '34+ JUEGOS COMPETITIVOS'}
-                    </Text>
-                  </View>
-                  <Text style={[styles.heroHeadline, { color: theme.text }]}>
-                    {isEn
-                      ? 'Your competitive esports arena starts here.'
-                      : 'Tu centro de mando esports empieza aquí.'}
+              <View style={{ gap: 16, paddingTop: 28 }}>
+                <View
+                  style={{
+                    width: 56,
+                    height: 56,
+                    borderRadius: 16,
+                    backgroundColor: theme.accentSoft,
+                    borderWidth: 1,
+                    borderColor: theme.accentBorder,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}>
+                  <Text
+                    style={{
+                      fontFamily: DisplayFont.bold,
+                      fontSize: 22,
+                      color: theme.accentBright,
+                      letterSpacing: 1,
+                    }}>
+                    GH
                   </Text>
-                  <Text style={[styles.heroSub, { color: theme.textSecondary }]}>
+                </View>
+
+                <View style={{ gap: 8 }}>
+                  <Text style={[styles.heroHeadline, { color: theme.text, fontSize: 32, lineHeight: 36 }]}>
+                    {isEn ? 'Welcome to GamingHub' : 'Bienvenido a GamingHub'}
+                  </Text>
+                  <Text style={[styles.heroSub, { color: theme.textSecondary, fontSize: 15, lineHeight: 21 }]}>
                     {isEn
-                      ? 'Live scores, pro sensitivity presets, scrim telemetry, and AI coaching built for players.'
-                      : 'Marcadores en vivo, configuraciones pro, telemetría de scrims y Coach IA en un solo lugar.'}
+                      ? 'Live esports, pro setups, scrims, and AI coaching in one place.'
+                      : 'Partidos reales en vivo, setups pro, scrims y Coach IA en un solo lugar.'}
                   </Text>
                 </View>
               </View>
 
-              <Text style={[styles.sectionLead, { color: theme.text }]}>
-                {isEn ? 'Sign up now' : 'Regístrate ahora'}
-              </Text>
-
-              {/* iOS Native Sign in with Apple (Required by Apple Guideline 4.8 alongside Google) */}
-              {Platform.OS === 'ios' ? (
-                <AppleAuthentication.AppleAuthenticationButton
-                  buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-                  buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
-                  cornerRadius={Radius.sm}
-                  style={styles.appleButton}
-                  onPress={() => handleOAuth('apple')}
-                />
-              ) : null}
-
-              {/* Google OAuth */}
-              <Pressable
-                disabled={authBusy}
-                onPress={() => handleOAuth('google')}
-                style={[
-                  styles.oauthBtn,
-                  { backgroundColor: theme.text, opacity: authBusy ? 0.6 : 1 },
-                ]}>
-                <Text style={[styles.oauthBtnText, { color: '#0C0E13' }]}>
-                  {isEn ? 'Continue with Google' : 'Continuar con Google'}
-                </Text>
-              </Pressable>
-
-              {/* Email Auth Toggle & Inline Form */}
-              <Pressable
-                onPress={() => setShowEmailForm((prev) => !prev)}
-                style={[
-                  styles.oauthBtn,
-                  {
-                    backgroundColor: theme.backgroundCard,
-                    borderColor: showEmailForm ? theme.accentBorder : theme.border,
-                    borderWidth: 1,
-                  },
-                ]}>
-                <Text style={[styles.oauthBtnText, { color: theme.text }]}>
-                  {isEn ? 'Continue with Email' : 'Continuar con Correo'}
-                </Text>
-              </Pressable>
-
-              {showEmailForm ? (
-                <View
-                  style={[
-                    styles.emailBox,
-                    { backgroundColor: theme.backgroundCard, borderColor: theme.border },
-                  ]}>
-                  <View style={styles.authModeRow}>
-                    <Pressable onPress={() => setAuthMode('signup')} style={{ flex: 1 }}>
-                      <Text
-                        style={[
-                          styles.authModeTab,
-                          { color: authMode === 'signup' ? theme.accentBright : theme.textMuted },
-                        ]}>
-                        {isEn ? 'Create account' : 'Crear cuenta'}
-                      </Text>
-                    </Pressable>
-                    <Pressable onPress={() => setAuthMode('login')} style={{ flex: 1 }}>
-                      <Text
-                        style={[
-                          styles.authModeTab,
-                          { color: authMode === 'login' ? theme.accentBright : theme.textMuted },
-                        ]}>
-                        {isEn ? 'Sign in' : 'Iniciar sesión'}
-                      </Text>
-                    </Pressable>
-                  </View>
-
-                  <TextInput
-                    value={email}
-                    onChangeText={setEmail}
-                    placeholder={isEn ? 'Email address' : 'Correo electrónico'}
-                    placeholderTextColor={theme.textMuted}
-                    autoCapitalize="none"
-                    keyboardType="email-address"
-                    style={[
-                      styles.input,
-                      {
-                        backgroundColor: theme.backgroundElement,
-                        borderColor: theme.border,
-                        color: theme.text,
-                      },
-                    ]}
+              <View style={{ gap: 12, paddingTop: 24 }}>
+                {/* iOS Native Sign in with Apple */}
+                {Platform.OS === 'ios' ? (
+                  <AppleAuthentication.AppleAuthenticationButton
+                    buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+                    buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
+                    cornerRadius={Radius.sm}
+                    style={styles.appleButton}
+                    onPress={() => handleOAuth('apple')}
                   />
-                  <TextInput
-                    value={password}
-                    onChangeText={setPassword}
-                    placeholder={isEn ? 'Password (min 6 chars)' : 'Contraseña (mín. 6 caracteres)'}
-                    placeholderTextColor={theme.textMuted}
-                    secureTextEntry
-                    style={[
-                      styles.input,
-                      {
-                        backgroundColor: theme.backgroundElement,
-                        borderColor: theme.border,
-                        color: theme.text,
-                      },
-                    ]}
-                  />
-                  <ActionPill
-                    label={
-                      authBusy
-                        ? isEn
-                          ? 'Connecting...'
-                          : 'Conectando...'
-                        : authMode === 'signup'
-                          ? isEn
-                            ? 'Create account & personalize'
-                            : 'Crear cuenta y personalizar'
-                          : isEn
-                            ? 'Sign in & personalize'
-                            : 'Entrar y personalizar'
-                    }
-                    disabled={authBusy}
-                    onPress={handleEmailAuth}
-                  />
-                </View>
-              ) : null}
+                ) : null}
 
-              {/* Phone SMS Roadmap Indicator */}
-              <Pressable
-                onPress={() =>
-                  Alert.alert(
-                    isEn ? 'Phone sign-in (SMS)' : 'Acceso por teléfono (SMS)',
-                    isEn
-                      ? 'SMS verification is ready to activate once an SMS provider is connected. Use Google, Apple, or Email for now.'
-                      : 'La verificación por SMS se activará en cuanto se conecte el proveedor SMS. Por ahora usa Google, Apple o Correo.',
-                  )
-                }
-                style={[
-                  styles.phoneRow,
-                  { backgroundColor: theme.backgroundElement, borderColor: theme.border },
-                ]}>
-                <Text style={[styles.phoneRowText, { color: theme.textSecondary }]}>
-                  {isEn ? 'Continue with Phone number' : 'Continuar con número de teléfono'}
-                </Text>
-                <View style={[styles.soonTag, { backgroundColor: theme.backgroundSelected }]}>
-                  <Text style={[styles.soonTagText, { color: theme.textMuted }]}>
-                    {isEn ? 'SOON' : 'PRONTO'}
-                  </Text>
-                </View>
-              </Pressable>
-
-              {authError ? (
-                <Text style={[styles.errorText, { color: theme.live }]}>{authError}</Text>
-              ) : null}
-
-              {/* Apple 5.1.1 Compliant Path: Personalize & Explore without mandatory login */}
-              <View style={styles.exploreBlock}>
-                <ActionPill
-                  variant="primary"
-                  label={
-                    isEn
-                      ? 'Personalize my arena first →'
-                      : 'Personalizar mi app primero →'
-                  }
-                  onPress={() => setStep(1)}
-                />
+                {/* Google OAuth */}
                 <Pressable
-                  onPress={() => completeOnboarding()}
+                  disabled={authBusy}
+                  onPress={() => handleOAuth('google')}
+                  style={[
+                    styles.oauthBtn,
+                    { backgroundColor: theme.text, opacity: authBusy ? 0.6 : 1 },
+                  ]}>
+                  <Text style={[styles.oauthBtnText, { color: '#0C0E13' }]}>
+                    {isEn ? 'Continue with Google' : 'Continuar con Google'}
+                  </Text>
+                </Pressable>
+
+                {/* Email Auth Toggle & Clean Inline Form */}
+                <Pressable
+                  onPress={() => setShowEmailForm((prev) => !prev)}
+                  style={[
+                    styles.oauthBtn,
+                    {
+                      backgroundColor: theme.backgroundCard,
+                      borderColor: showEmailForm ? theme.accentBorder : theme.border,
+                      borderWidth: 1,
+                    },
+                  ]}>
+                  <Text style={[styles.oauthBtnText, { color: theme.text }]}>
+                    {isEn ? 'Continue with Email' : 'Continuar con Correo'}
+                  </Text>
+                </Pressable>
+
+                {showEmailForm ? (
+                  <View
+                    style={[
+                      styles.emailBox,
+                      { backgroundColor: theme.backgroundCard, borderColor: theme.border },
+                    ]}>
+                    <View style={styles.authModeRow}>
+                      <Pressable onPress={() => setAuthMode('signup')} style={{ flex: 1 }}>
+                        <Text
+                          style={[
+                            styles.authModeTab,
+                            { color: authMode === 'signup' ? theme.accentBright : theme.textMuted },
+                          ]}>
+                          {isEn ? 'Create account' : 'Crear cuenta'}
+                        </Text>
+                      </Pressable>
+                      <Pressable onPress={() => setAuthMode('login')} style={{ flex: 1 }}>
+                        <Text
+                          style={[
+                            styles.authModeTab,
+                            { color: authMode === 'login' ? theme.accentBright : theme.textMuted },
+                          ]}>
+                          {isEn ? 'Sign in' : 'Iniciar sesión'}
+                        </Text>
+                      </Pressable>
+                    </View>
+
+                    <TextInput
+                      value={email}
+                      onChangeText={setEmail}
+                      placeholder={isEn ? 'Email address' : 'Correo electrónico'}
+                      placeholderTextColor={theme.textMuted}
+                      autoCapitalize="none"
+                      keyboardType="email-address"
+                      style={[
+                        styles.input,
+                        {
+                          backgroundColor: theme.backgroundElement,
+                          borderColor: theme.border,
+                          color: theme.text,
+                        },
+                      ]}
+                    />
+                    <TextInput
+                      value={password}
+                      onChangeText={setPassword}
+                      placeholder={isEn ? 'Password (min 6 chars)' : 'Contraseña (mín. 6 caracteres)'}
+                      placeholderTextColor={theme.textMuted}
+                      secureTextEntry
+                      style={[
+                        styles.input,
+                        {
+                          backgroundColor: theme.backgroundElement,
+                          borderColor: theme.border,
+                          color: theme.text,
+                        },
+                      ]}
+                    />
+                    <ActionPill
+                      label={
+                        authBusy
+                          ? isEn
+                            ? 'Connecting...'
+                            : 'Conectando...'
+                          : authMode === 'signup'
+                            ? isEn
+                              ? 'Create account'
+                              : 'Crear cuenta'
+                            : isEn
+                              ? 'Sign in'
+                              : 'Iniciar sesión'
+                      }
+                      disabled={authBusy}
+                      onPress={handleEmailAuth}
+                    />
+                  </View>
+                ) : null}
+
+                {authError ? (
+                  <Text style={[styles.errorText, { color: theme.live }]}>{authError}</Text>
+                ) : null}
+
+                <Pressable
+                  onPress={() => setStep(1)}
                   style={styles.skipAllBtn}>
-                  <Text style={[styles.skipAllText, { color: theme.textMuted }]}>
-                    {isEn ? 'Skip setup and explore live matches' : 'Omitir por ahora y explorar'}
+                  <Text style={[styles.skipAllText, { color: theme.textSecondary }]}>
+                    {isEn ? 'Explore without an account →' : 'Explorar sin cuenta →'}
                   </Text>
                 </Pressable>
               </View>

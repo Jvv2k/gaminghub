@@ -41,6 +41,7 @@ import {
   type MatchDayFilter,
   type UserFollowRecord,
 } from '@/services/api';
+import { syncScheduledMatchNotifications } from '@/services/notifications';
 import { HomeWidgetPreview } from '@/widgets/home-widget-preview';
 import { persistWidgetSnapshotLocally } from '@/widgets/widget-snapshot-bridge';
 
@@ -101,7 +102,7 @@ export function MatchesScreen() {
   const orgsQuery = useQuery({
     queryKey: ['esports-organizations', teamSearch],
     queryFn: () => gamingHubApi.getOrganizations(teamSearch),
-    enabled: subTab === 'explore',
+    staleTime: 5 * 60_000,
   });
 
   const playersQuery = useQuery({
@@ -231,23 +232,81 @@ export function MatchesScreen() {
   const organizations = orgsQuery.data?.organizations ?? [];
   const players = playersQuery.data?.players ?? [];
 
+  const { followedTagsSet, followedNamesSet } = useMemo(() => {
+    const tags = new Set<string>();
+    const names = new Set<string>();
+    for (const id of followedOrgIdsSet) {
+      const lower = id.toLowerCase();
+      if (lower.startsWith('org-')) {
+        tags.add(lower.slice(4));
+      }
+    }
+    for (const org of organizations) {
+      if (
+        followedOrgIdsSet.has(org.id) ||
+        followedOrgIdsSet.has(`org-${org.short_tag.toLowerCase()}`)
+      ) {
+        if (org.short_tag) tags.add(org.short_tag.trim().toLowerCase());
+        if (org.full_name) names.add(org.full_name.trim().toLowerCase());
+      }
+    }
+    return { followedTagsSet: tags, followedNamesSet: names };
+  }, [followedOrgIdsSet, organizations]);
+
   function isMatchFavorite(match: EsportsMatchSummary): boolean {
     if (favoriteMatchIdsSet.has(match.id)) return true;
-    const homeId = match.home_roster?.organization?.id;
-    const awayId = match.away_roster?.organization?.id;
-    const homeTag = match.home_roster?.organization?.short_tag?.toLowerCase();
-    const awayTag = match.away_roster?.organization?.short_tag?.toLowerCase();
+    const homeOrg = match.home_roster?.organization;
+    const awayOrg = match.away_roster?.organization;
+    const homeId = homeOrg?.id;
+    const awayId = awayOrg?.id;
+    const homeTag = homeOrg?.short_tag?.trim().toLowerCase();
+    const awayTag = awayOrg?.short_tag?.trim().toLowerCase();
+    const homeName = homeOrg?.full_name?.trim().toLowerCase();
+    const awayName = awayOrg?.full_name?.trim().toLowerCase();
+
     if (homeId && followedOrgIdsSet.has(homeId)) return true;
     if (awayId && followedOrgIdsSet.has(awayId)) return true;
-    if (homeTag && followedOrgIdsSet.has(`org-${homeTag}`)) return true;
-    if (awayTag && followedOrgIdsSet.has(`org-${awayTag}`)) return true;
+    if (homeTag && (followedOrgIdsSet.has(`org-${homeTag}`) || followedTagsSet.has(homeTag))) {
+      return true;
+    }
+    if (awayTag && (followedOrgIdsSet.has(`org-${awayTag}`) || followedTagsSet.has(awayTag))) {
+      return true;
+    }
+    if (homeName && followedNamesSet.has(homeName)) return true;
+    if (awayName && followedNamesSet.has(awayName)) return true;
     return false;
   }
 
   const favoriteMatches = useMemo(
     () => matches.filter((m) => isMatchFavorite(m)),
-    [matches, favoriteMatchIdsSet, followedOrgIdsSet],
+    [matches, favoriteMatchIdsSet, followedOrgIdsSet, followedTagsSet, followedNamesSet],
   );
+
+  // Automatically schedule real local notifications (15m before & kickoff) for upcoming favorite/followed matches
+  useEffect(() => {
+    const candidates = (favoriteMatches.length > 0 ? favoriteMatches : matches)
+      .filter((m) => m.match_status === 'scheduled' && m.scheduled_start_timestamp)
+      .slice(0, 8)
+      .map((m) => ({
+        id: m.id,
+        homeName: m.home_roster?.organization?.full_name ?? 'Equipo A',
+        awayName: m.away_roster?.organization?.full_name ?? 'Equipo B',
+        gameName: m.game?.full_name ?? 'Esports',
+        tournamentName: m.tournament?.tournament_name ?? 'Torneo Oficial',
+        startIso: m.scheduled_start_timestamp,
+      }));
+
+    if (candidates.length === 0) return;
+    syncScheduledMatchNotifications(candidates, {
+      preMatch15m: onboardingState.notificationPrefs.preMatch15m,
+      matchStart: onboardingState.notificationPrefs.matchStartAndMaps,
+    }).catch(() => {});
+  }, [
+    favoriteMatches,
+    matches,
+    onboardingState.notificationPrefs.preMatch15m,
+    onboardingState.notificationPrefs.matchStartAndMaps,
+  ]);
 
   const groupedByGame = useMemo<GameMatchGroup[]>(() => {
     const map = new Map<string, GameMatchGroup>();
@@ -536,6 +595,47 @@ export function MatchesScreen() {
                           onToggleStar={() => handleToggleStar(match)}
                         />
                       ))}
+                    </View>
+                  ) : followedOrgIdsSet.size > 0 ? (
+                    <View
+                      style={{
+                        paddingHorizontal: Spacing.three,
+                        paddingVertical: 14,
+                        borderBottomWidth: 1,
+                        borderBottomColor: theme.separator,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                      }}>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={{ fontSize: 13, fontWeight: '700', color: theme.text }}>
+                          Tus equipos favoritos no tienen match este día
+                        </Text>
+                        <Text style={{ fontSize: 12, color: theme.textMuted }}>
+                          Sigues {followedOrgIdsSet.size}{' '}
+                          {followedOrgIdsSet.size === 1 ? 'equipo' : 'equipos'}. Revisa mañana o explora los partidos de hoy abajo.
+                        </Text>
+                      </View>
+                      {selectedDay !== 'tomorrow' ? (
+                        <Pressable
+                          onPress={() => {
+                            setSelectedDay('tomorrow');
+                            Haptics.selectionAsync().catch(() => {});
+                          }}
+                          style={{
+                            paddingHorizontal: 10,
+                            paddingVertical: 6,
+                            borderRadius: Radius.sm,
+                            backgroundColor: theme.backgroundCard,
+                            borderWidth: 1,
+                            borderColor: theme.border,
+                          }}>
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: theme.text }}>
+                            Ver mañana
+                          </Text>
+                        </Pressable>
+                      ) : null}
                     </View>
                   ) : null}
 

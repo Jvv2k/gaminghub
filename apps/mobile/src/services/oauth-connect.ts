@@ -3,6 +3,8 @@ import * as WebBrowser from 'expo-web-browser';
 
 import { API_BASE_URL } from '@/services/api';
 
+WebBrowser.maybeCompleteAuthSession();
+
 export type OAuthProviderId =
   | 'steam'
   | 'discord'
