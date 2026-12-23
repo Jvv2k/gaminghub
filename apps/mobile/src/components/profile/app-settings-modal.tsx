@@ -303,7 +303,7 @@ export function AppSettingsModal({
   ];
 
   const badgeOptions: Array<{ key: ProfileStatusBadge; label: string }> = [
-    { key: 'developer', label: 'Desarrollador' },
+    ...(isDeveloper ? [{ key: 'developer' as const, label: 'Desarrollador' }] : []),
     { key: 'pro_player', label: 'Pro Player' },
     { key: 'partner', label: 'Partner' },
     { key: 'streamer', label: 'Streamer' },

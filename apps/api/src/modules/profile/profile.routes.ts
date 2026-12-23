@@ -121,9 +121,27 @@ profileRouter.patch('/me', requireAuth, async (req, res, next) => {
       );
     }
 
+    // Exclusively reserve the "developer" badge for the founder account
+    const isFounder =
+      req.authUser!.id === '90479cdf-c6fe-41ec-b88a-e6b046fe1258' ||
+      req.authUser!.email?.toLowerCase() === 'ijxmxsr@gmail.com';
+    const sanitizedInput = { ...parsedInput };
+    if (!isFounder && sanitizedInput.app_state && typeof sanitizedInput.app_state === 'object') {
+      const draft = (sanitizedInput.app_state as Record<string, unknown>).profileDraft;
+      if (draft && typeof draft === 'object') {
+        const d = { ...(draft as Record<string, unknown>) };
+        if (d.profileBadge === 'developer') d.profileBadge = 'competitive';
+        if (d.secondaryBadge === 'developer') d.secondaryBadge = null;
+        sanitizedInput.app_state = {
+          ...(sanitizedInput.app_state as Record<string, unknown>),
+          profileDraft: d,
+        };
+      }
+    }
+
     const { data: updatedProfile, error: updateError } = await supabase
       .from('user_profiles')
-      .update(parsedInput)
+      .update(sanitizedInput)
       .eq('id', req.authUser!.id)
       .select(PROFILE_COLUMNS)
       .single();

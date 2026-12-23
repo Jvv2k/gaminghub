@@ -585,11 +585,21 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   }
 
   async function updateProfileDraft(updates: Partial<LocalProfileDraft>) {
+    const safePrimary =
+      !isDeveloper && updates.profileBadge === 'developer'
+        ? 'competitive'
+        : updates.profileBadge;
+    const safeSecondary =
+      !isDeveloper && updates.secondaryBadge === 'developer'
+        ? null
+        : updates.secondaryBadge;
     await persist({
       ...state,
       profileDraft: {
         ...state.profileDraft,
         ...updates,
+        ...(safePrimary !== undefined ? { profileBadge: safePrimary } : {}),
+        ...(safeSecondary !== undefined ? { secondaryBadge: safeSecondary } : {}),
         socials: {
           ...state.profileDraft.socials,
           ...(updates.socials ?? {}),
@@ -630,11 +640,9 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     setModalVisible(true);
   }
 
-  const devEmails = ['ijxmxsr@gmail.com', 'jvv2k@gmail.com'];
   const isDeveloper =
-    Boolean(user?.email && devEmails.includes(user.email.toLowerCase())) ||
-    state.profileDraft.profileBadge === 'developer' ||
-    state.profileDraft.secondaryBadge === 'developer';
+    user?.id === '90479cdf-c6fe-41ec-b88a-e6b046fe1258' ||
+    user?.email?.toLowerCase() === 'ijxmxsr@gmail.com';
 
   const value = useMemo<OnboardingContextValue>(
     () => ({
